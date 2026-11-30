@@ -1,5 +1,25 @@
 import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
+import { DoiLookup, AuthorLookup, WebAssist } from "./Autofill.jsx";
+
+const emptyDraft = { title: "", year: "", doi: "", venue: "", authors: "" };
+const PUBLICATION_FIELDS = [
+  { key: "title", label: "Title", required: true, maxLength: 500 },
+  { key: "year", label: "Publication year", type: "year" },
+  { key: "doi", label: "DOI (10.xxxx/...)" },
+  { key: "venue", label: "Journal or conference" },
+  { key: "authors", label: "Authors", maxLength: 2000 },
+];
+const WEB_FIELDS = [
+  { key: "name_latin", label: "Full name (Latin)" },
+  { key: "department", label: "Department" },
+  { key: "position", label: "Position" },
+  { key: "degree", label: "Academic degree" },
+  { key: "degree_field", label: "Degree field" },
+  { key: "academic_title", label: "Academic title" },
+  { key: "orcid", label: "ORCID" },
+  { key: "openalex_id", label: "OpenAlex author ID" },
+];
 function Field({ field, value, onChange }) {
   const numeric = ["year", "number"].includes(field.type);
   return (
@@ -34,7 +54,8 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
     [profile, setProfile] = useState(null),
     [publications, setPublications] = useState([]),
     [exports, setExports] = useState([]),
-    [dirty, setDirty] = useState(false);
+    [dirty, setDirty] = useState(false),
+    [draft, setDraft] = useState(emptyDraft);
   useEffect(() => {
     let active = true;
     Promise.all([
@@ -80,6 +101,15 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
       run(() => fn(Object.fromEntries(new FormData(f)), f));
     };
   }
+  const requiredFields = schema ? schema.fields.filter((f) => f.required) : [];
+  const requiredDone = profile
+    ? requiredFields.filter(
+        (f) => String(profile.details[f.key] ?? "").trim() !== "",
+      ).length
+    : 0;
+  async function reloadPublications() {
+    setPublications((await api("/faculty/publications")).publications);
+  }
   const changeProfile = (key, value) => {
     setProfile((p) => ({ ...p, [key]: value }));
     setDirty(true);
@@ -116,6 +146,41 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
               <p className="muted">
                 Work email: {user.email}. Fields marked * are required.
               </p>
+              {requiredFields.length > 0 && (
+                <div className="progress-card">
+                  <div>
+                    <strong>Required details</strong>
+                    <span>
+                      {requiredDone} of {requiredFields.length} complete
+                    </span>
+                  </div>
+                  <div
+                    className="progress"
+                    role="progressbar"
+                    aria-label="Required details complete"
+                    aria-valuemin={0}
+                    aria-valuemax={requiredFields.length}
+                    aria-valuenow={requiredDone}
+                  >
+                    <span
+                      style={{
+                        width: `${(100 * requiredDone) / requiredFields.length}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+              <WebAssist
+                defaultQuery={
+                  profile.details.name_latin ||
+                  profile.details.name_cyrillic ||
+                  ""
+                }
+                fields={WEB_FIELDS}
+                onApply={(key, value) =>
+                  changeProfile("details", { ...profile.details, [key]: value })
+                }
+              />
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -221,34 +286,39 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
                 Manual records are unverified. Adding a record does not confirm
                 authorship.
               </p>
+              <div className="autofill-grid">
+                <DoiLookup
+                  onFound={(pub) =>
+                    setDraft({
+                      title: pub.title,
+                      year: pub.year ? String(pub.year) : "",
+                      doi: pub.doi || "",
+                      venue: pub.venue || "",
+                      authors: pub.authors || "",
+                    })
+                  }
+                />
+                <AuthorLookup onImported={() => reloadPublications().catch(() => {})} />
+              </div>
               <section className="panel">
                 <h2>Add a publication</h2>
                 <form
-                  onSubmit={submit(async (v, f) => {
-                    await api("/faculty/publications", {
-                      ...v,
-                      year: v.year ? Number(v.year) : null,
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    run(async () => {
+                      await api("/faculty/publications", {
+                        ...draft,
+                        year: draft.year ? Number(draft.year) : null,
+                      });
+                      await reloadPublications();
+                      setDraft(emptyDraft);
+                      setNotice("Publication added as unverified.");
                     });
-                    setPublications(
-                      (await api("/faculty/publications")).publications,
-                    );
-                    f.reset();
-                    setNotice("Publication added as unverified.");
-                  })}
+                  }}
                 >
                   <fieldset disabled={busy}>
                     <div className="field-grid">
-                      {[
-                        { key: "title", label: "Title", required: true },
-                        {
-                          key: "year",
-                          label: "Publication year",
-                          type: "year",
-                        },
-                        { key: "doi", label: "DOI (10.xxxx/...)" },
-                        { key: "venue", label: "Journal or conference" },
-                        { key: "authors", label: "Authors" },
-                      ].map((f) => (
+                      {PUBLICATION_FIELDS.map((f) => (
                         <label key={f.key}>
                           {f.label}
                           <input
@@ -257,26 +327,43 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
                             type={f.type ? "number" : "text"}
                             min={f.type ? 1800 : undefined}
                             max={f.type ? 2200 : undefined}
-                            maxLength={
-                              f.key === "authors"
-                                ? 2000
-                                : f.key === "title"
-                                  ? 500
-                                  : 300
+                            maxLength={f.maxLength ?? 300}
+                            value={draft[f.key]}
+                            onChange={(e) =>
+                              setDraft({ ...draft, [f.key]: e.target.value })
                             }
                           />
                         </label>
                       ))}
                     </div>
-                    <button>Add publication</button>
+                    <div className="form-actions">
+                      <button>Add publication</button>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => setDraft(emptyDraft)}
+                      >
+                        Clear
+                      </button>
+                    </div>
                   </fieldset>
                 </form>
               </section>
               {publications.map((p) => (
                 <article className="panel" key={p.id}>
-                  <span className="tag">
-                    {p.verification_status} · {p.source}
-                  </span>
+                  <div className="pub-meta">
+                    <span className="tag">
+                      {p.source === "openalex" ? "OpenAlex import" : "Manual entry"}
+                    </span>
+                    <span
+                      className={
+                        "tag " +
+                        (p.verification_status === "unverified" ? "warn" : "ok")
+                      }
+                    >
+                      {p.verification_status}
+                    </span>
+                  </div>
                   <h3>{p.title}</h3>
                   <p>
                     {[p.authors, p.venue, p.year, p.doi]

@@ -55,6 +55,7 @@ const publicationInput = z
       .transform((v) => v.toLowerCase() || null),
     venue: z.string().trim().max(300),
     authors: z.string().trim().max(2000),
+    source: z.enum(["manual", "openalex"]).default("manual"),
   })
   .strict();
 export function csvCell(value) {
@@ -135,8 +136,8 @@ export function facultyRouter(pool) {
   router.post("/publications", async (req, res) => {
     const v = publicationInput.parse(req.body);
     const { rows } = await pool.query(
-      "INSERT INTO publications(owner_id,title,year,doi,venue,authors) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",
-      [req.user.id, v.title, v.year, v.doi, v.venue, v.authors],
+      "INSERT INTO publications(owner_id,title,year,doi,venue,authors,source) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *",
+      [req.user.id, v.title, v.year, v.doi, v.venue, v.authors, v.source],
     );
     res.status(201).json({ publication: rows[0] });
   });
