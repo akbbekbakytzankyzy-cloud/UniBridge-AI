@@ -112,7 +112,7 @@ export async function createApp(
   app.use("/api/ai", aiRouter());
   app.use("/api/faculty", facultyRouter(pool));
   app.use("/api/portal", portalRouter(pool));
-  app.use("/api/autofill", autofillRouter());
+  app.use("/api/autofill", autofillRouter({ pool }));
   app.get("/api/courses", async (req, res) => {
     const { rows } = await pool.query(
       "SELECT c.id,c.code,c.title,u.name AS teacher_name FROM courses c JOIN users u ON u.id=c.teacher_id WHERE c.teacher_id=$1 OR EXISTS (SELECT 1 FROM enrollments e WHERE e.course_id=c.id AND e.student_id=$1) ORDER BY c.code",

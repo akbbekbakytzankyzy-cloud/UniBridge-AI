@@ -94,11 +94,18 @@ export function sanitizeSuggestions(raw, results, allowedFields = ALLOWED_AI_FIE
   return out;
 }
 
+const PUBLICATION_FIELDS = ["title", "year", "doi", "venue", "authors"];
+const SOURCE_WEB = "Web search (Brave) + AI";
+
+// Approximate size of the JSON the source returned, in bytes.
+const sizeOf = (data) => Buffer.byteLength(JSON.stringify(data ?? null), "utf8");
+
 export function autofillRouter({
   fetcher = fetch,
   ollamaUrl = process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434",
   searchKey = process.env.BRAVE_SEARCH_API_KEY || "",
   timeoutMs = 15000,
+  pool = null,
 } = {}) {
   const ollama = new URL(ollamaUrl);
   if (
@@ -108,6 +115,34 @@ export function autofillRouter({
     throw new Error("Ollama must use a loopback HTTP address");
 
   const router = Router();
+
+  // Writes one history row. A failure here must never break the lookup.
+  async function record(req, event) {
+    if (!pool) return;
+    try {
+      await pool.query(
+        `INSERT INTO autofill_events(owner_id,action,source,input_type,input_value,field,value,format,response_bytes,result_count,source_url,status)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [
+          req.user.id,
+          event.action,
+          event.source,
+          event.input_type,
+          clip(event.input_value, 300),
+          clip(event.field, 300),
+          clip(event.value, 300),
+          clip(event.format, 60),
+          Math.max(0, Math.floor(event.response_bytes || 0)),
+          Math.max(0, Math.floor(event.result_count || 0)),
+          clip(event.source_url, 500),
+          event.status || "ok",
+        ],
+      );
+    } catch (error) {
+      console.error("Autofill history not saved:", error.code || error.name);
+    }
+  }
+
   router.use((req, res, next) =>
     req.user?.role === "teacher"
       ? next()
@@ -171,8 +206,12 @@ export function autofillRouter({
       { Accept: "application/json" },
     );
     const publication = crossrefToPublication(data?.message);
-    if (!data || !publication)
+    const sourceUrl = `https://doi.org/${doi}`;
+    if (!data || !publication) {
+      await record(req, { action: "lookup", source: "Crossref", input_type: "doi", input_value: doi, source_url: sourceUrl, status: "not_found" });
       return res.status(404).json({ error: "No record found for this DOI" });
+    }
+    await record(req, { action: "lookup", source: "Crossref", input_type: "doi", input_value: doi, format: "application/json", response_bytes: sizeOf(data), result_count: 1, field: PUBLICATION_FIELDS.join(","), source_url: sourceUrl });
     res.json({
       publication: { ...publication, doi: publication.doi || doi.toLowerCase() },
       source: "Crossref",
@@ -194,8 +233,10 @@ export function autofillRouter({
         `https://api.openalex.org/authors/orcid:${v.orcid}?select=id`,
       );
       authorId = author?.id?.split("/").pop();
-      if (!authorId || !/^A\d+$/.test(authorId))
+      if (!authorId || !/^A\d+$/.test(authorId)) {
+        await record(req, { action: "lookup", source: "OpenAlex", input_type: "orcid", input_value: v.orcid, status: "not_found" });
         return res.status(404).json({ error: "No OpenAlex author for this ORCID" });
+      }
     }
     const data = await getJson(
       `https://api.openalex.org/works?filter=author.id:${authorId}&sort=publication_year:desc&per-page=50&select=title,publication_year,doi,primary_location,authorships`,
@@ -204,6 +245,18 @@ export function autofillRouter({
       .map(openAlexToPublication)
       .filter(Boolean)
       .map((w) => ({ ...w, source: "openalex" }));
+    await record(req, {
+      action: "lookup",
+      source: "OpenAlex",
+      input_type: v.orcid ? "orcid" : "openalex_id",
+      input_value: v.orcid || v.openalex_id,
+      format: "application/json",
+      response_bytes: sizeOf(data),
+      result_count: works.length,
+      field: PUBLICATION_FIELDS.join(","),
+      source_url: `https://openalex.org/${authorId}`,
+      status: works.length ? "ok" : "partial",
+    });
     res.json({ author_id: authorId, works, source: "OpenAlex" });
   });
 
@@ -215,8 +268,10 @@ export function autofillRouter({
       })
       .strict()
       .parse(req.body);
-    if (!searchKey)
+    if (!searchKey) {
+      await record(req, { action: "lookup", source: SOURCE_WEB, input_type: "name", input_value: v.query, status: "not_configured" });
       return res.json({ results: [], suggestions: [], webSearch: "not-configured" });
+    }
 
     let results;
     try {
@@ -231,8 +286,10 @@ export function autofillRouter({
         snippet: clip(r.description, 400),
       })).filter((r) => /^https?:\/\//.test(r.url));
     } catch (error) {
-      if (error instanceof UpstreamError)
+      if (error instanceof UpstreamError) {
+        await record(req, { action: "lookup", source: SOURCE_WEB, input_type: "name", input_value: v.query, status: "failed" });
         return res.status(502).json({ error: "Web search is unavailable right now." });
+      }
       throw error;
     }
 
@@ -286,7 +343,49 @@ export function autofillRouter({
         ai = "unavailable";
       }
     }
+    await record(req, {
+      action: "lookup",
+      source: SOURCE_WEB,
+      input_type: "name",
+      input_value: v.query,
+      field: (v.fields || []).join(","),
+      format: "application/json",
+      response_bytes: sizeOf(results),
+      result_count: results.length,
+      source_url: results[0]?.url || "",
+      status: ai === "used" ? "ok" : "partial",
+    });
     res.json({ results, suggestions, webSearch: "used", ai });
+  });
+
+  // History of this teacher's lookups and applied values, newest first.
+  router.get("/history", async (req, res) => {
+    if (!pool) return res.json({ events: [] });
+    const { rows } = await pool.query(
+      `SELECT id,created_at,action,source,input_type,input_value,field,value,format,response_bytes,result_count,source_url,status
+       FROM autofill_events WHERE owner_id=$1 ORDER BY created_at DESC LIMIT 500`,
+      [req.user.id],
+    );
+    res.json({ events: rows });
+  });
+
+  // The browser reports values it applied or imported; lookups are logged by the server.
+  router.post("/history", async (req, res) => {
+    const v = z
+      .object({
+        action: z.enum(["apply", "import", "add"]),
+        source: z.enum(["Crossref", "OpenAlex", SOURCE_WEB, "Manual"]),
+        input_type: z.enum(["doi", "orcid", "openalex_id", "name", "none"]),
+        input_value: z.string().trim().max(300).default(""),
+        field: z.string().trim().max(60).default(""),
+        value: z.string().trim().max(300).default(""),
+        source_url: z.string().trim().max(500).default(""),
+        result_count: z.number().int().min(0).max(10000).default(1),
+      })
+      .strict()
+      .parse(req.body);
+    await record(req, { ...v, format: "application/json", response_bytes: 0, status: "ok" });
+    res.status(201).json({ ok: true });
   });
 
   // Upstream failures are reported as 502 with a neutral message; the

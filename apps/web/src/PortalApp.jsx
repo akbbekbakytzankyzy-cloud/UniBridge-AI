@@ -3,6 +3,9 @@ import { api } from "./api.js";
 import { Icon } from "./icons.jsx";
 import FacultyWorkspace from "./FacultyApp.jsx";
 import { CommandPalette, ThemeToggle } from "./ui.jsx";
+import { HelpPage } from "./Help.jsx";
+import { GuidedTour, TOUR_STEPS } from "./Tour.jsx";
+import { AutofillHistory } from "./AutofillHistory.jsx";
 import Courses from "./Courses.jsx";
 import {
   AcademicRecords,
@@ -462,7 +465,8 @@ export default function PortalApp() {
     [menu, setMenu] = useState(false),
     [dirty, setDirty] = useState(false),
     [signingOut, setSigningOut] = useState(false),
-    [paletteOpen, setPaletteOpen] = useState(false);
+    [paletteOpen, setPaletteOpen] = useState(false),
+    [tourOpen, setTourOpen] = useState(false);
   useEffect(() => {
     api("/auth/me")
       .then((d) => setUser(d.user))
@@ -533,9 +537,6 @@ export default function PortalApp() {
         ["My courses", "courses"],
         ["Timetable", "calendar"],
         ["Academic records", "records"],
-        ["Study plan", "records"],
-        ["Registration", "courses"],
-        ["Thesis & advising", "research"],
       ],
     },
     {
@@ -546,6 +547,7 @@ export default function PortalApp() {
           ? [
               ["Publications", "research"],
               ["Department forms", "records"],
+              ["Autofill history", "records"],
             ]
           : []),
       ],
@@ -554,9 +556,12 @@ export default function PortalApp() {
       title: "CAMPUS",
       items: [
         ["Services & requests", "services"],
-        ["Library", "courses"],
         ["University links", "link"],
       ],
+    },
+    {
+      title: "SUPPORT",
+      items: [["Help & FAQ", "help"]],
     },
   ];
   const pageLabel = (p) =>
@@ -663,6 +668,36 @@ export default function PortalApp() {
           onClick={() => setMenu(false)}
         />
       )}
+      <GuidedTour
+        open={tourOpen}
+        steps={TOUR_STEPS.filter((s) => teacher || !s.teacherOnly)}
+        navigate={navigate}
+        onClose={() => setTourOpen(false)}
+        onOpenFaq={() => {
+          setTourOpen(false);
+          navigate("Help & FAQ");
+        }}
+      />
+      {page !== "AI workspace" && (
+        <button
+          type="button"
+          className="assistant-fab"
+          aria-label="Open AI assistant"
+          onClick={() => {
+            navigate("AI workspace");
+            setTimeout(
+              () =>
+                document
+                  .querySelector('textarea[aria-label="Your message"]')
+                  ?.focus(),
+              300,
+            );
+          }}
+        >
+          <Icon name="ai" size={20} />
+          <span>Ask AI</span>
+        </button>
+      )}
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
@@ -715,6 +750,15 @@ export default function PortalApp() {
               </div>
             )}
           </div>
+          <button
+            type="button"
+            className="icon-button help-button"
+            aria-label="Start guided tour"
+            title="Guided tour"
+            onClick={() => setTourOpen(true)}
+          >
+            <Icon name="help" size={18} />
+          </button>
           <ThemeToggle />
           <span className="language-label">EN</span>
           <span className="avatar top-avatar">{user.name.slice(0, 1)}</span>
@@ -736,6 +780,10 @@ export default function PortalApp() {
           {page === "Services & requests" && <ServiceRequests />}
           {page === "AI workspace" && <AIWorkspace />}
           {page === "University links" && <UniversityLinks />}
+          {page === "Autofill history" && teacher && <AutofillHistory />}
+          {page === "Help & FAQ" && (
+            <HelpPage teacher={teacher} navigate={navigate} />
+          )}
           {[
             "Study plan",
             "Registration",

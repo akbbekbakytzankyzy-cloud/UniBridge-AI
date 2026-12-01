@@ -3,6 +3,7 @@ import { api } from "./api.js";
 import { DoiLookup, AuthorLookup, WebAssist } from "./Autofill.jsx";
 import { EmptyState } from "./PortalSections.jsx";
 import { Skeleton, useToast } from "./ui.jsx";
+import { Icon } from "./icons.jsx";
 
 const emptyDraft = { title: "", year: "", doi: "", venue: "", authors: "" };
 const PUBLICATION_FIELDS = [
@@ -50,6 +51,7 @@ function Field({ field, value, onChange }) {
 
 export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
   const toast = useToast();
+  const [aiRun, setAiRun] = useState(0);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
@@ -148,6 +150,25 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
               <p className="muted">
                 Work email: {user.email}. Fields marked * are required.
               </p>
+              <div className="ai-autofill-bar">
+                <div>
+                  <strong>Need to fill your profile faster?</strong>
+                  <span>Search public sources for your ORCID, degree and position. You review every suggestion first.</span>
+                </div>
+                <button
+                  type="button"
+                  className="ai-autofill-button"
+                  onClick={() => {
+                    setAiRun((n) => n + 1);
+                    document
+                      .getElementById("web-assist")
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                >
+                  <Icon name="ai" size={17} />
+                  Autofill with AI
+                </button>
+              </div>
               {requiredFields.length > 0 && (
                 <div className="progress-card">
                   <div>
@@ -172,7 +193,9 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
                   </div>
                 </div>
               )}
+              <div id="web-assist">
               <WebAssist
+                runSignal={aiRun}
                 defaultQuery={
                   profile.details.name_latin ||
                   profile.details.name_cyrillic ||
@@ -183,6 +206,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
                   changeProfile("details", { ...profile.details, [key]: value })
                 }
               />
+              </div>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();

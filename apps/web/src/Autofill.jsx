@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
 import { Icon } from "./icons.jsx";
 
@@ -7,6 +7,12 @@ import { Icon } from "./icons.jsx";
 
 const ORCID = /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/i;
 const OPENALEX = /^A\d+$/i;
+
+// Records an applied value or an import in the autofill history. Best effort:
+// a failure must never block the teacher's work.
+export function logAutofill(event) {
+  api("/autofill/history", event).catch(() => {});
+}
 
 export function AutofillCard({ icon, title, children, footnote }) {
   return (
@@ -86,6 +92,7 @@ export function AuthorLookup({ onImported }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [works, setWorks] = useState(null);
+  const [authorRef, setAuthorRef] = useState(null);
   const [picked, setPicked] = useState(new Set());
   const value = id.trim();
   const valid = ORCID.test(value) || OPENALEX.test(value);
@@ -101,6 +108,11 @@ export function AuthorLookup({ onImported }) {
         : { orcid: value.toUpperCase() };
       const data = await api("/autofill/author-works", body);
       setWorks(data.works);
+      setAuthorRef({
+        id: data.author_id,
+        input_type: OPENALEX.test(value) ? "openalex_id" : "orcid",
+        input_value: value.toUpperCase(),
+      });
       setPicked(new Set(data.works.map((_, i) => i)));
       if (!data.works.length) setNotice("No works found for this author.");
     } catch (err) {
@@ -138,6 +150,16 @@ export function AuthorLookup({ onImported }) {
         if (!/already exists/i.test(err.message)) setError(err.message);
       }
     }
+    if (added && authorRef)
+      logAutofill({
+        action: "import",
+        source: "OpenAlex",
+        input_type: authorRef.input_type,
+        input_value: authorRef.input_value,
+        field: "title,year,doi,venue,authors",
+        source_url: `https://openalex.org/${authorRef.id}`,
+        result_count: added,
+      });
     setWorks(remaining.length ? remaining : null);
     setPicked(new Set());
     setNotice(
@@ -225,7 +247,7 @@ export function AuthorLookup({ onImported }) {
   );
 }
 
-export function WebAssist({ defaultQuery = "", fields, onApply }) {
+export function WebAssist({ defaultQuery = "", fields, onApply, runSignal = 0 }) {
   const [query, setQuery] = useState(defaultQuery);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -233,8 +255,7 @@ export function WebAssist({ defaultQuery = "", fields, onApply }) {
   const [applied, setApplied] = useState(new Set());
   const labelOf = (key) => fields.find((f) => f.key === key)?.label || key;
 
-  async function search(e) {
-    e.preventDefault();
+  async function runSearch() {
     setBusy(true);
     setError("");
     setApplied(new Set());
@@ -252,8 +273,29 @@ export function WebAssist({ defaultQuery = "", fields, onApply }) {
     }
   }
 
+  function search(e) {
+    e.preventDefault();
+    runSearch();
+  }
+
+  // The AI autofill button on the profile page triggers a search.
+  useEffect(() => {
+    if (runSignal && query.trim().length >= 3) runSearch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runSignal]);
+
   function apply(suggestion) {
     onApply(suggestion.field, suggestion.value);
+    logAutofill({
+      action: "apply",
+      source: "Web search (Brave) + AI",
+      input_type: "name",
+      input_value: query.trim(),
+      field: suggestion.field,
+      value: suggestion.value,
+      source_url: suggestion.source_url,
+      result_count: 1,
+    });
     setApplied((prev) => new Set(prev).add(suggestion.field));
   }
 
