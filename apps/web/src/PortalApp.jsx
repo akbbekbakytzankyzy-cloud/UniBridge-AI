@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { api } from "./api.js";
 import { Icon } from "./icons.jsx";
 import FacultyWorkspace from "./FacultyApp.jsx";
+import { CommandPalette, ThemeToggle } from "./ui.jsx";
 import Courses from "./Courses.jsx";
 import {
   AcademicRecords,
@@ -56,7 +57,7 @@ function Login({ onLogin }) {
       <section className="intro">
         <Brand />
         <div className="login-story">
-          <span className="pill">University platform concept</span>
+          <span className="pill">Digital campus</span>
           <h1>
             Your university.
             <br />
@@ -76,7 +77,7 @@ function Login({ onLogin }) {
           </div>
         </div>
         <div className="login-bottom">
-          Inspired by Astana IT University’s digital ecosystem
+          Astana IT University
         </div>
       </section>
       <section className="signin">
@@ -165,16 +166,16 @@ function Dashboard({ user, summary, navigate }) {
     {
       icon: "calendar",
       label: "University timetable",
-      value: "—",
+      value: summary ? summary.timetable_week : "—",
       page: "Timetable",
-      note: "Awaiting schedule data",
+      note: "Events this week",
     },
     {
       icon: teacher ? "research" : "records",
       label: teacher ? "Publications" : "Academic record",
-      value: teacher ? summary?.publications : "—",
+      value: teacher ? summary?.publications : summary?.records,
       page: teacher ? "Publications" : "Academic records",
-      note: teacher ? "Your saved records" : "Awaiting academic data",
+      note: teacher ? "Your saved records" : "Published results",
     },
     {
       icon: "services",
@@ -330,7 +331,7 @@ function Dashboard({ user, summary, navigate }) {
             <span className="ai-card-icon">
               <Icon name="ai" size={26} />
             </span>
-            <span className="tag">Local AI preview</span>
+            <span className="tag">Local AI</span>
             <h2>
               Your academic
               <br />
@@ -460,7 +461,8 @@ export default function PortalApp() {
     [search, setSearch] = useState(""),
     [menu, setMenu] = useState(false),
     [dirty, setDirty] = useState(false),
-    [signingOut, setSigningOut] = useState(false);
+    [signingOut, setSigningOut] = useState(false),
+    [paletteOpen, setPaletteOpen] = useState(false);
   useEffect(() => {
     api("/auth/me")
       .then((d) => setUser(d.user))
@@ -496,6 +498,16 @@ export default function PortalApp() {
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty]);
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const onCourseCount = useCallback(
     (count) => setSummary((s) => ({ ...s, courses: count })),
     [],
@@ -587,7 +599,7 @@ export default function PortalApp() {
           <span className="institution-mark">A</span>
           <div>
             <strong>Astana IT University</strong>
-            <small>UniBridgeAI prototype</small>
+            <small>Digital campus</small>
           </div>
         </div>
         <nav aria-label="Main navigation">
@@ -651,6 +663,19 @@ export default function PortalApp() {
           onClick={() => setMenu(false)}
         />
       )}
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        items={groups.flatMap((g) =>
+          g.items.map(([name, icon]) => ({
+            id: name.replace(/\W+/g, "-").toLowerCase(),
+            label: pageLabel(name),
+            group: g.title.charAt(0) + g.title.slice(1).toLowerCase(),
+            icon,
+            run: () => navigate(name),
+          })),
+        )}
+      />
       <div className="main-column">
         <header className="topbar">
           <button
@@ -668,7 +693,7 @@ export default function PortalApp() {
             <Icon name="search" size={18} />
             <input
               aria-label="Find a section"
-              placeholder="Find a section…"
+              placeholder="Find a section… (Ctrl K)"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
@@ -690,6 +715,7 @@ export default function PortalApp() {
               </div>
             )}
           </div>
+          <ThemeToggle />
           <span className="language-label">EN</span>
           <span className="avatar top-avatar">{user.name.slice(0, 1)}</span>
         </header>
@@ -728,10 +754,8 @@ export default function PortalApp() {
             page === "My profile" && <StudentProfile user={user} />
           )}
           <footer className="workspace-footer">
-            <span>UniBridgeAI · University platform prototype</span>
-            <span>
-              Independent platform · Local AI powered by Ollama
-            </span>
+            <span>© UniBridgeAI · Astana IT University</span>
+            <span>Built for students and faculty</span>
           </footer>
         </main>
       </div>

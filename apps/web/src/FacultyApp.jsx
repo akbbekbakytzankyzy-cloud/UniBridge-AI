@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
 import { DoiLookup, AuthorLookup, WebAssist } from "./Autofill.jsx";
+import { EmptyState } from "./PortalSections.jsx";
+import { Skeleton, useToast } from "./ui.jsx";
 
 const emptyDraft = { title: "", year: "", doi: "", venue: "", authors: "" };
 const PUBLICATION_FIELDS = [
@@ -47,6 +49,7 @@ function Field({ field, value, onChange }) {
 }
 
 export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
+  const toast = useToast();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
@@ -82,6 +85,9 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
   useEffect(() => {
     onDirtyChange(dirty);
   }, [dirty, onDirtyChange]);
+  useEffect(() => {
+    if (notice) toast.success(notice);
+  }, [notice, toast]);
   async function run(fn) {
     setError("");
     setNotice("");
@@ -121,11 +127,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
           {error}
         </p>
       )}
-      {notice && (
-        <p className="notice" role="status">
-          {notice}
-        </p>
-      )}
+
     </>
   );
 
@@ -133,11 +135,11 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
     <div className="faculty-content">
       {alert}
       {!schema || !profile ? (
-        <p className="empty">
-          {error
-            ? "Unable to load your profile. Reload to retry."
-            : "Loading your profile…"}
-        </p>
+        error ? (
+          <p className="empty">Unable to load your profile. Reload to retry.</p>
+        ) : (
+          <Skeleton lines={5} label="Loading your profile" />
+        )
       ) : (
         <>
           {tab === "My profile" && (
@@ -392,7 +394,11 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
                 </article>
               ))}
               {!publications.length && (
-                <p className="empty">No publications added yet.</p>
+                <EmptyState
+                  icon="research"
+                  title="No publications yet"
+                  description="Add one below, fill it from a DOI, or import your works by ORCID or OpenAlex ID."
+                />
               )}
             </>
           )}
@@ -468,9 +474,11 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
                 </section>
               ))}
               {!exports.length && (
-                <p className="empty">
-                  No forms generated yet. Save your profile to get started.
-                </p>
+                <EmptyState
+                  icon="records"
+                  title="No forms generated yet"
+                  description="Save your profile, then generate a form from one of the templates above."
+                />
               )}
             </>
           )}

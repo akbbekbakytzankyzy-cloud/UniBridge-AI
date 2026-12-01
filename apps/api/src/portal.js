@@ -8,7 +8,12 @@ export function portalRouter(pool) {
       (SELECT count(*)::int FROM courses c WHERE c.teacher_id=$1 OR EXISTS(SELECT 1 FROM enrollments e WHERE e.course_id=c.id AND e.student_id=$1)) AS courses,
       (SELECT count(*)::int FROM service_requests WHERE owner_id=$1) AS requests,
       (SELECT count(*)::int FROM publications WHERE owner_id=$1) AS publications,
-      (SELECT count(*)::int FROM department_exports WHERE owner_id=$1) AS exports`,
+      (SELECT count(*)::int FROM department_exports WHERE owner_id=$1) AS exports,
+      (SELECT count(*)::int FROM timetable_events t JOIN courses c ON c.id=t.course_id
+        WHERE t.starts_at >= date_trunc('week', now()) AND t.starts_at < date_trunc('week', now()) + interval '7 days'
+        AND (c.teacher_id=$1 OR EXISTS(SELECT 1 FROM enrollments e WHERE e.course_id=c.id AND e.student_id=$1))) AS timetable_week,
+      (SELECT count(*)::int FROM academic_results r JOIN courses c ON c.id=r.course_id
+        WHERE (r.student_id=$1 AND r.published_at IS NOT NULL) OR (c.teacher_id=$1)) AS records`,
       [req.user.id],
     );
     res.json({

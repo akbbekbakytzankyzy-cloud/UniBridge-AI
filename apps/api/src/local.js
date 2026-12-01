@@ -8,6 +8,7 @@ import { applyMigrations } from "./migrations.js";
 import { createApp } from "./app.js";
 import { hashPassword, newToken } from "./security.js";
 import { backupLocalDatabase } from "./local-backup.js";
+import { seedDemoData } from "./demo-data.js";
 if (process.env.NODE_ENV === "production")
   throw new Error("Embedded preview is disabled in production");
 const data = new URL("../../../data/", import.meta.url);
@@ -64,6 +65,12 @@ try {
   // Save a consistent restore point before serving requests on each startup.
   await backupLocalDatabase(db, new URL(`backups/${directory}/`, data));
   console.log("Local database snapshot saved under data/backups.");
+  if (process.env.UB_DEMO_DATA === "1")
+    console.log(
+      (await seedDemoData(db))
+        ? "Demo data added to the local preview."
+        : "Demo data already present.",
+    );
   app = await createApp(db);
   console.log(
     "Local embedded PostgreSQL preview on port 3001. Credentials: data/local-access.txt. This is not the Docker service.",

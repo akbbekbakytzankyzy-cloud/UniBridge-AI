@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { Icon } from "./icons.jsx";
+import { Skeleton, useNoticeToast } from "./ui.jsx";
 export function EmptyState({ icon = "records", title, description, action }) {
   return (
     <section className="empty-state">
@@ -136,7 +137,7 @@ export function Timetable() {
             {error}
           </p>
         ) : loading ? (
-          <p className="empty">Loading schedule…</p>
+          <Skeleton lines={4} label="Loading schedule" />
         ) : events.length ? (
           <div className="event-list">
             {events.map((e) => (
@@ -205,7 +206,7 @@ export function AcademicRecords({ user }) {
           {error}
         </p>
       ) : records === null ? (
-        <p className="empty">Loading records…</p>
+        <Skeleton lines={4} label="Loading records" />
       ) : records.length ? (
         <div className="panel table-scroll">
           <table>
@@ -271,6 +272,7 @@ export function ServiceRequests() {
     [selected, setSelected] = useState("transcript"),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
+    _toast = useNoticeToast(notice),
     [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
@@ -294,11 +296,6 @@ export function ServiceRequests() {
       {error && (
         <p role="alert" className="error">
           {error}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="notice">
-          {notice}
         </p>
       )}
       <div className="service-grid">
@@ -388,6 +385,7 @@ export function StudentProfile({ user }) {
   const [profile, setProfile] = useState(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
+    _toast = useNoticeToast(notice),
     [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
@@ -419,11 +417,6 @@ export function StudentProfile({ user }) {
       {error && (
         <p role="alert" className="error">
           {error}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="notice">
-          {notice}
         </p>
       )}
       {profile && (
@@ -549,17 +542,42 @@ export function AIWorkspace() {
       setBusy(false);
     }
   }
+  const endRef = useRef(null);
+  useEffect(() => {
+    endRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
+  }, [messages.length, busy]);
+  const copy = (text) => {
+    navigator.clipboard?.writeText(text).catch(() => {});
+  };
+  const online = Boolean(connection?.available && model);
+  const statusText =
+    connection === null
+      ? "Checking Ollama…"
+      : connection.available
+        ? model
+          ? "Connected to your local model"
+          : "Ollama is running. Download a local chat model first."
+        : connection.error;
   return (
     <>
       <PageHeading
-        eyebrow="UNIBRIDGE INTELLIGENCE"
+        eyebrow="AI ASSISTANT"
         title="AI workspace"
-        description="Try your local AI assistant. Ask in English, Russian or Kazakh."
+        description="Chat with a model that runs on this computer. Ask in English, Russian or Kazakh."
       />
       <section className="panel ai-chat">
-        <div className="chat-controls">
-          <label>
-            Local model
+        <header className="chat-header">
+          <div className="chat-status">
+            <span
+              className={"status-dot " + (online ? "on" : "off")}
+              aria-hidden="true"
+            />
+            <div>
+              <strong>{online ? model : "No model connected"}</strong>
+              <small role="status">{statusText}</small>
+            </div>
+          </div>
+          <div className="chat-actions">
             <select
               aria-label="Local model"
               value={model}
@@ -571,104 +589,135 @@ export function AIWorkspace() {
                 <option key={m.name}>{m.name}</option>
               ))}
             </select>
-          </label>
-          <button type="button" disabled={busy} onClick={refresh}>
-            Refresh connection
-          </button>
-          <button
-            type="button"
-            disabled={busy || !messages.length}
-            onClick={() => {
-              setMessages([]);
-              setError("");
-            }}
-          >
-            New chat
-          </button>
-        </div>
-        <p role="status">
-          {connection === null
-            ? "Checking Ollama…"
-            : connection.available
-              ? model
-                ? "Connected to local Ollama"
-                : "Ollama is running. Download a local chat model first."
-              : connection.error}
-        </p>
-        <p className="chat-note">
-          This preview uses only text you send here. University records and
-          files are not connected. Chat history is kept in this page until you
-          leave or start a new chat; the last five turns are sent as context.
-        </p>
-        {!messages.length && (
-          <div className="prompt-grid">
-            {ideas.map((p) => (
-              <button
-                type="button"
-                className="prompt-card"
-                key={p}
-                disabled={busy}
-                onClick={() => setPrompt(p)}
-              >
-                {p}
-              </button>
-            ))}
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={refresh}
+            >
+              Refresh
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy || !messages.length}
+              onClick={() => {
+                setMessages([]);
+                setError("");
+              }}
+            >
+              New chat
+            </button>
           </div>
-        )}
+        </header>
         <div
           className="chat-messages"
           role="log"
           aria-label="Conversation"
           aria-live="polite"
         >
+          {!messages.length && !busy && (
+            <div className="chat-welcome">
+              <span className="chat-orb" aria-hidden="true">
+                <Icon name="ai" size={26} />
+              </span>
+              <h3>What would you like to explore?</h3>
+              <p>
+                Ask a question, draft a paragraph, or paste a passage to discuss.
+              </p>
+              <div className="prompt-grid">
+                {ideas.map((p) => (
+                  <button
+                    type="button"
+                    className="prompt-card"
+                    key={p}
+                    disabled={busy}
+                    onClick={() => setPrompt(p)}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {messages.map((m, i) => (
-            <article className={"chat-message " + m.role} key={i}>
-              <strong>{m.role === "user" ? "You" : "UniBridgeAI"}</strong>
-              <div>{m.content}</div>
-              {m.truncated && (
-                <small>
-                  Response reached the length limit. Ask a follow-up to
-                  continue.
-                </small>
+            <div className={"bubble-row " + m.role} key={i}>
+              {m.role !== "user" && (
+                <span className="bubble-avatar" aria-hidden="true">
+                  AI
+                </span>
               )}
-            </article>
+              <div className="bubble-column">
+                <article className={"chat-message " + m.role}>
+                  <div className="bubble-text">{m.content}</div>
+                  {m.truncated && (
+                    <small className="bubble-note">
+                      Reached the length limit. Ask a follow-up to continue.
+                    </small>
+                  )}
+                </article>
+                {m.role !== "user" && (
+                  <button
+                    type="button"
+                    className="copy-button"
+                    onClick={() => copy(m.content)}
+                  >
+                    Copy
+                  </button>
+                )}
+              </div>
+            </div>
           ))}
           {busy && (
-            <p role="status">
-              Generating a reply… The first response may take longer while the
-              model loads.
-            </p>
+            <div className="bubble-row assistant">
+              <span className="bubble-avatar" aria-hidden="true">
+                AI
+              </span>
+              <div className="typing" role="status" aria-label="Generating a reply">
+                <i />
+                <i />
+                <i />
+              </div>
+            </div>
           )}
+          <div ref={endRef} />
         </div>
         {error && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
-        <form onSubmit={send}>
-          <label>
-            Your message
-            <textarea
-              aria-label="Your message"
-              value={prompt}
-              disabled={busy}
-              onChange={(e) => setPrompt(e.target.value)}
-              maxLength={4000}
-              rows={4}
-              placeholder="Ask a question or paste a short passage…"
-            />
-          </label>
-          <div className="prompt-footer">
-            <span>{prompt.length}/4000 characters</span>
-            <button
-              disabled={
-                busy || !model || !connection?.available || !prompt.trim()
+        <form className="composer" onSubmit={send}>
+          <textarea
+            aria-label="Your message"
+            value={prompt}
+            disabled={busy}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
               }
+            }}
+            maxLength={4000}
+            rows={2}
+            placeholder="Message UniBridgeAI…"
+          />
+          <div className="prompt-footer">
+            <span>
+              {prompt.length}/4000 · Enter sends, Shift+Enter adds a line
+            </span>
+            <button
+              disabled={busy || !online || !prompt.trim()}
             >
-              {busy ? "Thinking…" : "Send message"}
+              {busy ? "Thinking…" : "Send"}
             </button>
           </div>
         </form>
+        <p className="chat-note">
+          Uses only the text you send here. University records and files are not
+          connected. The last five turns are sent as context.
+        </p>
       </section>
     </>
   );
