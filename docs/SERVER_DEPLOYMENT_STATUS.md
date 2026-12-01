@@ -1,47 +1,67 @@
-# UniBridgeAI: состояние сервера
+# UniBridgeAI server migration and current status
 
-Последняя проверка деплоя: 24 ноября 2026. Проверены версия приложения, доступность сайта/API и состояние регистрации; прочие интеграции ниже не перепроверялись в эту дату. Этот документ описывает фактическое развертывание на VPS, а не обещание готового публичного сервиса. Секреты, пароли, приватный SSH-ключ и API-ключи в Git не включаются.
+Last checked: 2 December 2026. This document records the active VPS, the retired test VPS, and the checks performed during migration. It contains no passwords, private keys, or API tokens.
 
-## Сервер и развертывание
+## Current server: ON1X Cloud
 
-- VPS PS Cloud, Ubuntu 24.04 LTS, проект `kz-uni-1` (ID 20529), имя ВМ `unibridge-api-01`.
-- Репозиторий API развернут в `/opt/unibridge`, тег `v0.4.7`, ревизия `fc0012d` (detached HEAD), с production hotfix для корректного IP за локальным Nginx. Веб-сборка из коммита `68b4571`.
-- Установлены Node.js 24, Nginx, Docker и Docker Compose.
-- PostgreSQL 17 с pgvector запущен в Docker и привязан к `127.0.0.1:5432`; база не выставлена напрямую в интернет.
-- Миграции базы применены: 10 миграций.
-- Frontend production build `v0.4.7` успешно собран на VPS.
-- API и Nginx оформлены как systemd-службы; после деплоя обе службы active, контейнер PostgreSQL healthy.
-- Nginx раздаёт production UI из `/opt/unibridge/apps/web/dist`, проксирует `/api/` на API `127.0.0.1:3001` и перенаправляет HTTP на HTTPS.
-- 24 ноября веб-сборка заменена на обновлённую; предыдущая сохранена в `/opt/unibridge/apps/web/dist.backup-68b4571`. Главная страница, JS/CSS и `/api/health` проверены: HTTP 200.
-- Включён `trust proxy=loopback` для production API: Nginx соединяется с API через `127.0.0.1`, а rate limiting теперь получает клиентский IP из `X-Forwarded-For` от доверенного локального прокси.
-- Ollama `0.40.17` установлен как включённая systemd-служба. Загружена `qwen3:1.7b` (1,4 ГБ); генерация проверена на VPS. Ollama слушает только loopback `127.0.0.1:11434`, наружу порт не открыт.
-- OpenRouter API key задан только в `/etc/unibridge/unibridge.env`; секрет не хранится в Git. Ключ активен, лимит не исчерпан; тестовый вызов `anthropic/claude-sonnet-5.5` вернул HTTP 200. Срок действия ключа — до 22 декабря 2026.
-- Публичный origin — `https://80.247.203.210`; `APP_ORIGIN` уже указывает на него. После деплоя публичный UI вернул HTTP 200, HTTPS health endpoint — `{"status":"ok"}`, `/api/auth/options` — `registration: false`.
-- TCP 443 доступен извне. TCP 22 для SSH оставлен без изменений. Путь ACME на порту 80 доступен для проверки сертификата.
-- Выпущен короткоживущий сертификат Let's Encrypt для IP `80.247.203.210` (истекает 28 ноября 2026). Автоматическое продление через snap systemd timer включено; тестовый ACME-запрос прошёл.
-- Публичная регистрация отключена через `UB_ALLOW_REGISTRATION=0` в `/etc/unibridge/unibridge.env`. Конфигурация и резервная копия базы хранятся вне Git; перед деплоем создан дамп `/var/backups/unibridge/pre-deploy-v047-20261124.dump`.
-
-## Что пока не работает для пользователя из интернета
-
-1. **Ресурсы локальной модели ограничены.** VPS имеет 1 vCPU и 4 ГБ ОЗУ без GPU. Проверена только чат-модель `qwen3:1.7b`; генерация будет заметно медленнее облака. Модели `qwen3:4b` и `bge-m3` не установлены, поэтому локальные задачи, жёстко настроенные на них (например, embeddings), не проверены.
-
-## Интеграции и данные
-
-- **DU/LMS/myDU:** сервер не подключён к API университета и не импортирует данные из этих систем автоматически. Наличие данных в профиле DU не означает, что UniBridge их прочитает.
-- **OneDrive:** код интеграции есть, но переменные Microsoft Entra (`MS_CLIENT_ID`, `MS_TENANT`) пусты. Вход и синхронизация Microsoft Graph поэтому не настроены.
-- **ResearchGate, Scopus и LinkedIn:** подключений и автоматического импорта на сервере сейчас нет.
-- **База:** чистая, без импортированных профилей и академических данных пользователей. Пароль БД и ключ шифрования сгенерированы на VPS и хранятся вне Git в `/etc/unibridge/unibridge.env` с ограниченными правами.
-
-## Что блокирует запуск и следующие шаги
-
-| Что сделать | Что разблокирует |
+| Property | Current value |
 | --- | --- |
-| Обновить OpenRouter API key до 22 декабря 2026 | Сохранить работу облачных моделей; запросы тарифицируются по тарифам OpenRouter и ограничены заданным лимитом ключа |
-| Зарегистрировать приложение Microsoft Entra и задать client ID/tenant | OneDrive OAuth и синхронизация выбранной папки пользователя |
-| Получить разрешённый способ интеграции с DU/LMS либо использовать поддерживаемый импорт файлов | Подтверждённый импорт данных DU/LMS; простой ввод пароля пользователя в UniBridge для чтения сторонних сайтов не реализован |
+| Provider / VM | ON1X Cloud, `vm-unibridgeai.on1x.cloud` |
+| Public IPv4 / site | `201.24.201.50` / <https://201.24.201.50/> |
+| Operating system | Ubuntu 24.04.4 LTS |
+| Resources | 4 vCPU, 6,024 MiB RAM, 72,768 MiB disk |
+| UniBridge release | `v0.4.8`, commit `9dd04e5` |
+| Application path | `/opt/unibridge` |
+| Database | PostgreSQL 17 with pgvector, in Docker, bound to loopback |
+| Registration | Disabled (`UB_ALLOW_REGISTRATION=0`) |
 
-HTTPS и публичный health endpoint проверены. Следующий шаг — проверить регистрацию и основные сценарии уже через публичный адрес; TLS включён, однако остальные требования production-hardening остаются актуальны.
+The `unibridge` API, Nginx, Docker/PostgreSQL, and Ollama services are active. Nginx serves the built web app, proxies `/api/` to the API, redirects HTTP to HTTPS, and serves the ACME challenge path. The Let’s Encrypt IP certificate is installed. Certbot’s renewal timer is enabled, a deploy hook reloads Nginx after renewal, and `certbot renew --dry-run` succeeded on 1 December 2026.
 
-## Важное о расходах
+Ollama is installed on the VPS. The available local models include `qwen3:4b`, `qwen3:4b-instruct`, `qwen3:1.7b`, and `bge-m3`. Ollama is limited to one loaded model and one parallel request to fit the VPS memory. The OpenRouter credential is stored only in `/etc/unibridge/unibridge.env`; it is never committed. A cloud-model request was verified during server setup.
 
-ВМ тарифицируется PS Cloud пока работает согласно настройкам проекта/услуги. Остановка или пауза сервера снижает/приостанавливает часть расходов по вычислительным ресурсам согласно правилам провайдера, но отдельные ресурсы (например, диски или плавающий IP) могут тарифицироваться отдельно. Перед долгой паузой проверить детализацию расходов в консоли PS Cloud.
+The database has the UniBridge schema and migrations `001–011`. It was initialized for the new VPS and a basic demo teacher account was recreated. The previous VPS held test data, so no production user records were transferred. A compressed post-migration database backup was created under `/var/backups/unibridge/` and verified with `gzip -t`.
+
+## Previous server: PS Cloud test VPS
+
+| Property | Previous value |
+| --- | --- |
+| Provider / project | PS Cloud, project `kz-uni-1` (`20529`) |
+| VM | `unibridge-api-01` |
+| Public IPv4 | `80.247.203.210` |
+| Operating system / resources | Ubuntu 24.04 LTS, 1 vCPU, 4 GiB RAM |
+| Role | Test deployment; not the current website/API endpoint |
+
+The PS Cloud project was shown as blocked after its balance ran out. The old IP no longer serves the current site and is not a redirect to the new VPS. Use the ON1X address above. The old server should be treated as retired; confirm its final deletion or billing state in the provider console.
+
+## What changed
+
+| Area | Previous test VPS | Current ON1X VPS |
+| --- | --- | --- |
+| Compute | 1 vCPU / 4 GiB RAM | 4 vCPU / about 6 GiB RAM |
+| Public endpoint | `80.247.203.210` | `201.24.201.50` |
+| App release | `v0.4.7` test deployment | `v0.4.8` |
+| Database | Test instance | PostgreSQL 17 + pgvector with migrations `001–011`; demo account recreated, no production data copied |
+| Web security | Old endpoint/certificate | HTTPS on the new IP, HTTP redirects to HTTPS, certificate renewal and Nginx reload automated |
+| Local AI | Limited by 1 vCPU / 4 GiB RAM | Ollama on VPS, with a single-model memory limit; `qwen3:4b-instruct` added for faster direct chat replies |
+
+The desktop shell’s remote URL and Tauri allowlist now point to `https://201.24.201.50/`. The source change is in this repository; desktop installers must be rebuilt and released before already-installed copies receive it.
+
+## Verification
+
+On 1 December 2026, the new HTTPS endpoint was checked from outside the VPS:
+
+- `/` returned HTTP 200.
+- The production JavaScript bundle returned HTTP 200.
+- `/api/health` returned `{"status":"ok"}` with HTTP 200.
+- HTTP on port 80 returned a permanent redirect to HTTPS.
+- Let’s Encrypt production issuance and a Certbot renewal dry run succeeded.
+- `nginx -t` passed; `nginx`, `unibridge`, `docker`, and `ollama` were active.
+
+IP-address certificates from Let’s Encrypt are short-lived (160 hours, about 6 days), so the automatic renewal timer and deploy hook are essential. See the [Let’s Encrypt Certbot instructions](https://letsencrypt.org/2026/03/11/shorter-certs-certbot).
+
+## Operational notes
+
+- The production URL is `https://201.24.201.50/`; the old IP is not expected to work.
+- Keep provider ingress for TCP 80 and 443 available for HTTP-to-HTTPS service and ACME validation. The VPS UFW already allows 22, 80, and 443.
+- Keep the database bound to loopback and continue storing secrets only in `/etc/unibridge/unibridge.env` with restrictive permissions.
+- Do not put real passwords, API keys, SSH private keys, database dumps, or personal user data in GitHub.

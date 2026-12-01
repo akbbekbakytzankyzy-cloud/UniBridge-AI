@@ -20,7 +20,7 @@ use tauri_plugin_updater::UpdaterExt;
 
 const PORT: u16 = 3417;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(180);
-const REMOTE_APP_URL: &str = "https://80.247.203.210/";
+const REMOTE_APP_URL: &str = "https://201.24.201.50/";
 
 struct Server {
     child: Mutex<Option<Child>>,

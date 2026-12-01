@@ -62,6 +62,8 @@ Tests create disposable embedded PostgreSQL databases with pgvector. They exerci
 
 The desktop app bundles the local server, embedded database and web UI; installers and signed updates are published by `.github/workflows/release.yml` when a `v*` tag is pushed. See `docs/DESKTOP.md`. A shared server deployment still serves `/api` and the UI on one HTTPS origin with APP_ORIGIN and NODE_ENV=production.
 
+The current VPS is ON1X Cloud at <https://201.24.201.50/>. The previous PS Cloud test VPS is retired from the active endpoint. See [`docs/SERVER_DEPLOYMENT_STATUS.md`](docs/SERVER_DEPLOYMENT_STATUS.md) for the server comparison, migration notes, and current verification status.
+
 ## Documentation
 
 - `docs/UNIVERSITY_PORTAL.md`: current portal modules, reference observations and verification.

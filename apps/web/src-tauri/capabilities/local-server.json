@@ -5,7 +5,7 @@
   "windows": ["main"],
   "remote": {
     "urls": [
-      "https://80.247.203.210/*",
+      "https://201.24.201.50/*",
       "http://localhost:3417/*",
       "http://127.0.0.1:3417/*",
       "http://localhost:5173/*",
