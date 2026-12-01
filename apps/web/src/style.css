@@ -3619,37 +3619,6 @@ select:focus {
   color: #b7c4d8;
 }
 
-/* ---- Floating AI assistant button ---- */
-.assistant-fab {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 40;
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  padding: 13px 20px;
-  border-radius: 999px;
-  background: #1d4e89;
-  color: #ffffff;
-  box-shadow: 0 14px 28px -12px rgba(21, 35, 59, 0.6);
-  font-weight: 700;
-}
-.assistant-fab:hover:not(:disabled) {
-  background: #173f70;
-  box-shadow: 0 18px 34px -14px rgba(21, 35, 59, 0.7);
-}
-@media (max-width: 720px) {
-  .assistant-fab {
-    right: 16px;
-    bottom: 16px;
-    padding: 12px 16px;
-  }
-  .assistant-fab span {
-    display: none;
-  }
-}
-
 /* ---- Autofill history ---- */
 .history-toolbar {
   display: flex;

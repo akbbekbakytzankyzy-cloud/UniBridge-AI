@@ -685,26 +685,6 @@ export default function PortalApp() {
           navigate("Help & FAQ");
         }}
       />
-      {page !== "AI workspace" && (
-        <button
-          type="button"
-          className="assistant-fab"
-          aria-label="Open AI assistant"
-          onClick={() => {
-            navigate("AI workspace");
-            setTimeout(
-              () =>
-                document
-                  .querySelector('textarea[aria-label="Your message"]')
-                  ?.focus(),
-              300,
-            );
-          }}
-        >
-          <Icon name="ai" size={20} />
-          <span>Ask AI</span>
-        </button>
-      )}
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
