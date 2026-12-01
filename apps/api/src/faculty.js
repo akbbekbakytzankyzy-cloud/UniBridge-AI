@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { importPublications } from "./scholarly.js";
 export const profileSchema = JSON.parse(
   readFileSync(
     new URL("../../../schema/profile_schema.json", import.meta.url),
@@ -35,7 +36,10 @@ const profileInput = z
     ...Object.fromEntries(
       Object.entries(profileSchema.collections).map(([key, c]) => [
         key,
-        z.array(objectFor(c.fields)).max(100),
+        // Sections added later stay optional, so older clients never erase them.
+        ["employment", "projects", "materials"].includes(key)
+          ? z.array(objectFor(c.fields)).max(200).optional()
+          : z.array(objectFor(c.fields)).max(100),
       ]),
     ),
   })
@@ -79,8 +83,9 @@ export function snapshotCsv(snapshot) {
   }
   return "\uFEFF" + rows.map((r) => r.map(csvCell).join(";")).join("\r\n");
 }
-export function facultyRouter(pool) {
+export function facultyRouter(pool, { fetcher = fetch } = {}) {
   const router = Router();
+  const importing = new Set();
   router.use((req, res, next) =>
     req.user.role === "teacher"
       ? next()
@@ -89,7 +94,7 @@ export function facultyRouter(pool) {
   router.get("/schema", (req, res) => res.json(profileSchema));
   router.get("/profile", async (req, res) => {
     const { rows } = await pool.query(
-      "SELECT details,education,training,awards,revision,updated_at FROM faculty_profiles WHERE user_id=$1",
+      "SELECT details,education,training,awards,employment,projects,materials,revision,updated_at FROM faculty_profiles WHERE user_id=$1",
       [req.user.id],
     );
     res.json({
@@ -98,6 +103,9 @@ export function facultyRouter(pool) {
         education: [],
         training: [],
         awards: [],
+        employment: [],
+        projects: [],
+        materials: [],
         revision: 0,
       },
     });
@@ -105,10 +113,12 @@ export function facultyRouter(pool) {
   router.put("/profile", async (req, res) => {
     const v = profileInput.parse(req.body);
     const { rows } = await pool.query(
-      `INSERT INTO faculty_profiles(user_id,details,education,training,awards)
-      SELECT $1,$2::jsonb,$3::jsonb,$4::jsonb,$5::jsonb WHERE $6=0 OR EXISTS(SELECT 1 FROM faculty_profiles WHERE user_id=$1)
-      ON CONFLICT(user_id) DO UPDATE SET details=EXCLUDED.details,education=EXCLUDED.education,training=EXCLUDED.training,awards=EXCLUDED.awards,revision=faculty_profiles.revision+1,updated_at=now()
-      WHERE faculty_profiles.revision=$6 RETURNING details,education,training,awards,revision,updated_at`,
+      `INSERT INTO faculty_profiles(user_id,details,education,training,awards,employment,projects,materials)
+      SELECT $1,$2::jsonb,$3::jsonb,$4::jsonb,$5::jsonb,COALESCE($7::jsonb,'[]'),COALESCE($8::jsonb,'[]'),COALESCE($9::jsonb,'[]') WHERE $6=0 OR EXISTS(SELECT 1 FROM faculty_profiles WHERE user_id=$1)
+      ON CONFLICT(user_id) DO UPDATE SET details=EXCLUDED.details,education=EXCLUDED.education,training=EXCLUDED.training,awards=EXCLUDED.awards,
+        employment=COALESCE($7::jsonb,faculty_profiles.employment),projects=COALESCE($8::jsonb,faculty_profiles.projects),materials=COALESCE($9::jsonb,faculty_profiles.materials),
+        revision=faculty_profiles.revision+1,updated_at=now()
+      WHERE faculty_profiles.revision=$6 RETURNING details,education,training,awards,employment,projects,materials,revision,updated_at`,
       [
         req.user.id,
         JSON.stringify(v.details),
@@ -116,6 +126,9 @@ export function facultyRouter(pool) {
         JSON.stringify(v.training),
         JSON.stringify(v.awards),
         v.revision,
+        v.employment ? JSON.stringify(v.employment) : null,
+        v.projects ? JSON.stringify(v.projects) : null,
+        v.materials ? JSON.stringify(v.materials) : null,
       ],
     );
     if (!rows.length)
@@ -140,6 +153,44 @@ export function facultyRouter(pool) {
       [req.user.id, v.title, v.year, v.doi, v.venue, v.authors, v.source],
     );
     res.status(201).json({ publication: rows[0] });
+  });
+  router.put("/publications/:id", async (req, res) => {
+    const id = z.uuid().parse(req.params.id);
+    const v = publicationInput.parse(req.body);
+    const { rows } = await pool.query(
+      "UPDATE publications SET title=$3,year=$4,doi=$5,venue=$6,authors=$7 WHERE id=$1 AND owner_id=$2 RETURNING *",
+      [id, req.user.id, v.title, v.year, v.doi, v.venue, v.authors],
+    );
+    if (!rows.length)
+      return res.status(404).json({ error: "Publication not found" });
+    res.json({ publication: rows[0] });
+  });
+  router.post("/publications/import", async (req, res) => {
+    z.object({}).strict().parse(req.body ?? {});
+    const { rows } = await pool.query(
+      "SELECT details->>'orcid' AS orcid FROM faculty_profiles WHERE user_id=$1",
+      [req.user.id],
+    );
+    const orcid = rows[0]?.orcid;
+    if (!orcid)
+      return res.status(409).json({
+        error: "Save your ORCID in My profile before importing publications.",
+      });
+    if (importing.has(req.user.id))
+      return res.status(429).json({ error: "An import is already running." });
+    importing.add(req.user.id);
+    try {
+      const result = await importPublications(pool, req.user.id, orcid, fetcher);
+      if (result.errors.length === 2)
+        return res.status(502).json({
+          error:
+            "ORCID and OpenAlex could not be reached. Check the internet connection and try again.",
+          ...result,
+        });
+      res.json(result);
+    } finally {
+      importing.delete(req.user.id);
+    }
   });
   router.delete("/publications/:id", async (req, res) => {
     const { rows } = await pool.query(

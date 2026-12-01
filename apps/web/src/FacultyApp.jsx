@@ -1,34 +1,20 @@
 import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
-import { DoiLookup, AuthorLookup, WebAssist } from "./Autofill.jsx";
-import { EmptyState } from "./PortalSections.jsx";
-import { Skeleton, useToast } from "./ui.jsx";
-import { Icon } from "./icons.jsx";
+import AutofillButton from "./AutofillDialog.jsx";
+// Publication sources that came from an import (green in the list); "manual" is not.
+const IMPORTED_SOURCES = ["orcid", "openalex", "doi", "file", "du"];
 
-const emptyDraft = { title: "", year: "", doi: "", venue: "", authors: "" };
-const PUBLICATION_FIELDS = [
-  { key: "title", label: "Title", required: true, maxLength: 500 },
-  { key: "year", label: "Publication year", type: "year" },
-  { key: "doi", label: "DOI (10.xxxx/...)" },
-  { key: "venue", label: "Journal or conference" },
-  { key: "authors", label: "Authors", maxLength: 2000 },
-];
-const WEB_FIELDS = [
-  { key: "name_latin", label: "Full name (Latin)" },
-  { key: "department", label: "Department" },
-  { key: "position", label: "Position" },
-  { key: "degree", label: "Academic degree" },
-  { key: "degree_field", label: "Degree field" },
-  { key: "academic_title", label: "Academic title" },
-  { key: "orcid", label: "ORCID" },
-  { key: "openalex_id", label: "OpenAlex author ID" },
-];
-function Field({ field, value, onChange }) {
+function Field({ field, value, onChange, imported }) {
   const numeric = ["year", "number"].includes(field.type);
   return (
-    <label>
+    <label className={imported ? "imported-field" : undefined}>
       {field.label}
       {field.required ? " *" : ""}
+      {imported && (
+        <small className="imported-tag">
+          {imported.source === "du" ? "Imported from DU" : "Imported"}
+        </small>
+      )}
       <input
         required={field.required}
         type={numeric ? "number" : field.type === "date" ? "date" : "text"}
@@ -49,9 +35,7 @@ function Field({ field, value, onChange }) {
   );
 }
 
-export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
-  const toast = useToast();
-  const [aiRun, setAiRun] = useState(0);
+export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = true }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
@@ -60,7 +44,15 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
     [publications, setPublications] = useState([]),
     [exports, setExports] = useState([]),
     [dirty, setDirty] = useState(false),
-    [draft, setDraft] = useState(emptyDraft);
+    [imported, setImported] = useState({});
+  const [editingPub, setEditingPub] = useState(null);
+  // Green marks: profile fields that still hold what an accepted import brought in.
+  useEffect(() => {
+    if (!profile) return;
+    api("/browser-imports/provenance/fields")
+      .then((d) => setImported(d.fields || {}))
+      .catch(() => setImported({}));
+  }, [profile?.revision]);
   useEffect(() => {
     let active = true;
     Promise.all([
@@ -84,12 +76,26 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
       active = false;
     };
   }, [user.id]);
+  // Imports (DU, OneDrive, ORCID) change the profile on another page, so read it
+  // again when the teacher comes back — unless there are unsaved edits.
+  useEffect(() => {
+    if (dirty || !schema || !visible) return;
+    let active = true;
+    Promise.all([api("/faculty/profile"), api("/faculty/publications")])
+      .then(([p, pubs]) => {
+        if (!active) return;
+        setProfile(p.profile);
+        setPublications(pubs.publications);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, visible]);
   useEffect(() => {
     onDirtyChange(dirty);
   }, [dirty, onDirtyChange]);
-  useEffect(() => {
-    if (notice) toast.success(notice);
-  }, [notice, toast]);
   async function run(fn) {
     setError("");
     setNotice("");
@@ -109,15 +115,6 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
       run(() => fn(Object.fromEntries(new FormData(f)), f));
     };
   }
-  const requiredFields = schema ? schema.fields.filter((f) => f.required) : [];
-  const requiredDone = profile
-    ? requiredFields.filter(
-        (f) => String(profile.details[f.key] ?? "").trim() !== "",
-      ).length
-    : 0;
-  async function reloadPublications() {
-    setPublications((await api("/faculty/publications")).publications);
-  }
   const changeProfile = (key, value) => {
     setProfile((p) => ({ ...p, [key]: value }));
     setDirty(true);
@@ -129,7 +126,11 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
           {error}
         </p>
       )}
-
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
     </>
   );
 
@@ -137,11 +138,11 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
     <div className="faculty-content">
       {alert}
       {!schema || !profile ? (
-        error ? (
-          <p className="empty">Unable to load your profile. Reload to retry.</p>
-        ) : (
-          <Skeleton lines={5} label="Loading your profile" />
-        )
+        <p className="empty">
+          {error
+            ? "Unable to load your profile. Reload to retry."
+            : "Loading your profile…"}
+        </p>
       ) : (
         <>
           {tab === "My profile" && (
@@ -150,63 +151,11 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
               <p className="muted">
                 Work email: {user.email}. Fields marked * are required.
               </p>
-              <div className="ai-autofill-bar">
-                <div>
-                  <strong>Need to fill your profile faster?</strong>
-                  <span>Search public sources for your ORCID, degree and position. You review every suggestion first.</span>
-                </div>
-                <button
-                  type="button"
-                  className="ai-autofill-button"
-                  onClick={() => {
-                    setAiRun((n) => n + 1);
-                    document
-                      .getElementById("web-assist")
-                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
-                  }}
-                >
-                  <Icon name="ai" size={17} />
-                  Autofill with AI
-                </button>
-              </div>
-              {requiredFields.length > 0 && (
-                <div className="progress-card">
-                  <div>
-                    <strong>Required details</strong>
-                    <span>
-                      {requiredDone} of {requiredFields.length} complete
-                    </span>
-                  </div>
-                  <div
-                    className="progress"
-                    role="progressbar"
-                    aria-label="Required details complete"
-                    aria-valuemin={0}
-                    aria-valuemax={requiredFields.length}
-                    aria-valuenow={requiredDone}
-                  >
-                    <span
-                      style={{
-                        width: `${(100 * requiredDone) / requiredFields.length}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              )}
-              <div id="web-assist">
-              <WebAssist
-                runSignal={aiRun}
-                defaultQuery={
-                  profile.details.name_latin ||
-                  profile.details.name_cyrillic ||
-                  ""
-                }
-                fields={WEB_FIELDS}
-                onApply={(key, value) =>
-                  changeProfile("details", { ...profile.details, [key]: value })
-                }
+              <AutofillButton
+                profile={profile}
+                onApplied={(p) => setProfile(p)}
+                setNotice={setNotice}
               />
-              </div>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -231,6 +180,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
                           key={f.key}
                           field={f}
                           value={profile.details[f.key]}
+                          imported={imported[f.key]}
                           onChange={(v) =>
                             changeProfile("details", {
                               ...profile.details,
@@ -312,39 +262,61 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
                 Manual records are unverified. Adding a record does not confirm
                 authorship.
               </p>
-              <div className="autofill-grid">
-                <DoiLookup
-                  onFound={(pub) =>
-                    setDraft({
-                      title: pub.title,
-                      year: pub.year ? String(pub.year) : "",
-                      doi: pub.doi || "",
-                      venue: pub.venue || "",
-                      authors: pub.authors || "",
+              <section className="panel">
+                <h2>Import from ORCID and OpenAlex</h2>
+                <p className="muted">
+                  Uses the ORCID saved in My profile. Imported records are
+                  added as unverified; existing records are never changed.
+                </p>
+                <button
+                  type="button"
+                  disabled={busy || dirty}
+                  onClick={() =>
+                    run(async () => {
+                      const r = await api("/faculty/publications/import", {});
+                      setPublications(
+                        (await api("/faculty/publications")).publications,
+                      );
+                      setNotice(
+                        `Imported ${r.added} new record(s); ${r.skipped} already present. Found: OpenAlex ${r.fetched.openalex ?? 0}, ORCID ${r.fetched.orcid ?? 0}.` +
+                          (r.errors.length
+                            ? " Not reached: " + r.errors.join("; ")
+                            : ""),
+                      );
                     })
                   }
-                />
-                <AuthorLookup onImported={() => reloadPublications().catch(() => {})} />
-              </div>
+                >
+                  Import publications
+                </button>
+              </section>
               <section className="panel">
                 <h2>Add a publication</h2>
                 <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    run(async () => {
-                      await api("/faculty/publications", {
-                        ...draft,
-                        year: draft.year ? Number(draft.year) : null,
-                      });
-                      await reloadPublications();
-                      setDraft(emptyDraft);
-                      setNotice("Publication added as unverified.");
+                  onSubmit={submit(async (v, f) => {
+                    await api("/faculty/publications", {
+                      ...v,
+                      year: v.year ? Number(v.year) : null,
                     });
-                  }}
+                    setPublications(
+                      (await api("/faculty/publications")).publications,
+                    );
+                    f.reset();
+                    setNotice("Publication added as unverified.");
+                  })}
                 >
                   <fieldset disabled={busy}>
                     <div className="field-grid">
-                      {PUBLICATION_FIELDS.map((f) => (
+                      {[
+                        { key: "title", label: "Title", required: true },
+                        {
+                          key: "year",
+                          label: "Publication year",
+                          type: "year",
+                        },
+                        { key: "doi", label: "DOI (10.xxxx/...)" },
+                        { key: "venue", label: "Journal or conference" },
+                        { key: "authors", label: "Authors" },
+                      ].map((f) => (
                         <label key={f.key}>
                           {f.label}
                           <input
@@ -353,76 +325,149 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
                             type={f.type ? "number" : "text"}
                             min={f.type ? 1800 : undefined}
                             max={f.type ? 2200 : undefined}
-                            maxLength={f.maxLength ?? 300}
-                            value={draft[f.key]}
-                            onChange={(e) =>
-                              setDraft({ ...draft, [f.key]: e.target.value })
+                            maxLength={
+                              f.key === "authors"
+                                ? 2000
+                                : f.key === "title"
+                                  ? 500
+                                  : 300
                             }
                           />
                         </label>
                       ))}
                     </div>
-                    <div className="form-actions">
-                      <button>Add publication</button>
-                      <button
-                        type="button"
-                        className="secondary"
-                        onClick={() => setDraft(emptyDraft)}
-                      >
-                        Clear
-                      </button>
-                    </div>
+                    <button>Add publication</button>
                   </fieldset>
                 </form>
               </section>
-              {publications.map((p) => (
-                <article className="panel" key={p.id}>
-                  <div className="pub-meta">
-                    <span className="tag">
-                      {p.source === "openalex" ? "OpenAlex import" : "Manual entry"}
-                    </span>
-                    <span
-                      className={
-                        "tag " +
-                        (p.verification_status === "unverified" ? "warn" : "ok")
-                      }
-                    >
-                      {p.verification_status}
-                    </span>
-                  </div>
-                  <h3>{p.title}</h3>
-                  <p>
-                    {[p.authors, p.venue, p.year, p.doi]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                  <button
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => {
-                      if (window.confirm("Remove this publication record?"))
+              {publications.map((p) =>
+                editingPub?.id === p.id ? (
+                  <article className="panel" key={p.id}>
+                    <h3>Edit publication</h3>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
                         run(async () => {
+                          const v = editingPub.values;
                           await api(
                             "/faculty/publications/" + p.id,
-                            undefined,
-                            "DELETE",
+                            { ...v, year: v.year ? Number(v.year) : null },
+                            "PUT",
                           );
                           setPublications(
-                            publications.filter((x) => x.id !== p.id),
+                            (await api("/faculty/publications")).publications,
                           );
+                          setEditingPub(null);
+                          setNotice("Publication saved.");
                         });
-                    }}
+                      }}
+                    >
+                      <fieldset disabled={busy}>
+                        <div className="field-grid">
+                          {[
+                            { key: "title", label: "Title", required: true },
+                            { key: "year", label: "Publication year", type: "year" },
+                            { key: "doi", label: "DOI (10.xxxx/...)" },
+                            { key: "venue", label: "Journal or conference" },
+                            { key: "authors", label: "Authors" },
+                          ].map((f) => (
+                            <label key={f.key}>
+                              {f.label}
+                              <input
+                                name={f.key}
+                                required={f.required}
+                                type={f.type ? "number" : "text"}
+                                min={f.type ? 1800 : undefined}
+                                max={f.type ? 2200 : undefined}
+                                value={editingPub.values[f.key] ?? ""}
+                                onChange={(e) =>
+                                  setEditingPub({
+                                    ...editingPub,
+                                    values: { ...editingPub.values, [f.key]: e.target.value },
+                                  })
+                                }
+                              />
+                            </label>
+                          ))}
+                        </div>
+                        <button>Save</button>{" "}
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => setEditingPub(null)}
+                        >
+                          Cancel
+                        </button>
+                      </fieldset>
+                    </form>
+                  </article>
+                ) : (
+                  <article
+                    className={"panel" + (IMPORTED_SOURCES.includes(p.source) ? " imported" : "")}
+                    key={p.id}
                   >
-                    Remove publication
-                  </button>
-                </article>
-              ))}
+                    <span className="tag">
+                      {p.verification_status} · {p.source}
+                    </span>
+                    <h3>{p.title}</h3>
+                    <p>
+                      {[p.authors, p.venue, p.year, p.doi]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                    {p.doi && (
+                      <p>
+                        <a
+                          href={"https://doi.org/" + p.doi}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Open article
+                        </a>
+                      </p>
+                    )}
+                    <button
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        setEditingPub({
+                          id: p.id,
+                          values: {
+                            title: p.title ?? "",
+                            year: p.year ?? "",
+                            doi: p.doi ?? "",
+                            venue: p.venue ?? "",
+                            authors: p.authors ?? "",
+                          },
+                        })
+                      }
+                    >
+                      Edit
+                    </button>{" "}
+                    <button
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        if (window.confirm("Remove this publication record?"))
+                          run(async () => {
+                            await api(
+                              "/faculty/publications/" + p.id,
+                              undefined,
+                              "DELETE",
+                            );
+                            setPublications(
+                              publications.filter((x) => x.id !== p.id),
+                            );
+                          });
+                      }}
+                    >
+                      Remove publication
+                    </button>
+                  </article>
+                ),
+              )}
               {!publications.length && (
-                <EmptyState
-                  icon="research"
-                  title="No publications yet"
-                  description="Add one below, fill it from a DOI, or import your works by ORCID or OpenAlex ID."
-                />
+                <p className="empty">No publications added yet.</p>
               )}
             </>
           )}
@@ -498,11 +543,9 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
                 </section>
               ))}
               {!exports.length && (
-                <EmptyState
-                  icon="records"
-                  title="No forms generated yet"
-                  description="Save your profile, then generate a form from one of the templates above."
-                />
+                <p className="empty">
+                  No forms generated yet. Save your profile to get started.
+                </p>
               )}
             </>
           )}
@@ -511,3 +554,4 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange }) {
     </div>
   );
 }
+
