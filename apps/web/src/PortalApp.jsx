@@ -6,6 +6,8 @@ import { CommandPalette, ThemeToggle } from "./ui.jsx";
 import { HelpPage } from "./Help.jsx";
 import { GuidedTour, TOUR_STEPS } from "./Tour.jsx";
 import { AutofillHistory } from "./AutofillHistory.jsx";
+import { NotificationsPanel, TaskListsPage } from "./Tasks.jsx";
+import { UpdatesBanner } from "./UpdatesBanner.jsx";
 import Courses from "./Courses.jsx";
 import {
   AcademicRecords,
@@ -237,6 +239,8 @@ function Dashboard({ user, summary, navigate }) {
           </span>
         </div>
       </div>
+      <UpdatesBanner user={user} navigate={navigate} />
+      <NotificationsPanel navigate={navigate} />
       <section className="welcome-banner">
         <div>
           <span className="banner-label">UNIBRIDGEAI CAMPUS WORKSPACE</span>
@@ -466,7 +470,8 @@ export default function PortalApp() {
     [dirty, setDirty] = useState(false),
     [signingOut, setSigningOut] = useState(false),
     [paletteOpen, setPaletteOpen] = useState(false),
-    [tourOpen, setTourOpen] = useState(false);
+    [tourOpen, setTourOpen] = useState(false),
+    [taskListId, setTaskListId] = useState(null);
   useEffect(() => {
     api("/auth/me")
       .then((d) => setUser(d.user))
@@ -516,7 +521,8 @@ export default function PortalApp() {
     (count) => setSummary((s) => ({ ...s, courses: count })),
     [],
   );
-  const navigate = (name) => {
+  const navigate = (name, listId) => {
+    if (listId) setTaskListId(listId);
     setPage(name);
     setSearch("");
     setMenu(false);
@@ -529,6 +535,7 @@ export default function PortalApp() {
       items: [
         ["Dashboard", "dashboard"],
         ["AI workspace", "ai"],
+        ["Task lists", "check"],
       ],
     },
     {
@@ -781,6 +788,9 @@ export default function PortalApp() {
           {page === "AI workspace" && <AIWorkspace />}
           {page === "University links" && <UniversityLinks />}
           {page === "Autofill history" && teacher && <AutofillHistory />}
+          {page === "Task lists" && (
+            <TaskListsPage listId={taskListId} navigate={navigate} />
+          )}
           {page === "Help & FAQ" && (
             <HelpPage teacher={teacher} navigate={navigate} />
           )}

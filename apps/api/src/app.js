@@ -1,5 +1,8 @@
 import { aiRouter } from "./ai.js";
 import { autofillRouter } from "./autofill.js";
+import { tasksRouter } from "./tasks.js";
+import { updatesRouter } from "./updates.js";
+import { cloudAiRouter } from "./cloud-ai.js";
 import express from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
@@ -113,6 +116,9 @@ export async function createApp(
   app.use("/api/faculty", facultyRouter(pool));
   app.use("/api/portal", portalRouter(pool));
   app.use("/api/autofill", autofillRouter({ pool }));
+  app.use("/api/tasks", tasksRouter({ pool }));
+  app.use("/api/updates", updatesRouter({ pool }));
+  app.use("/api/cloud-ai", cloudAiRouter({ pool }));
   app.get("/api/courses", async (req, res) => {
     const { rows } = await pool.query(
       "SELECT c.id,c.code,c.title,u.name AS teacher_name FROM courses c JOIN users u ON u.id=c.teacher_id WHERE c.teacher_id=$1 OR EXISTS (SELECT 1 FROM enrollments e WHERE e.course_id=c.id AND e.student_id=$1) ORDER BY c.code",
