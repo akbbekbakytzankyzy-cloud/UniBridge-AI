@@ -1,5 +1,5 @@
 :root {
-  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  font-family: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", Inter, "Segoe UI", Arial, sans-serif;
   color: #23334d;
   background: #f4f6fa;
   font-synthesis: none;
@@ -2978,4 +2978,97 @@ label {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
+}
+
+/* ======================================================================
+   Layout refresh: tighter sidebar, centred content, roomier rhythm
+   ====================================================================== */
+.shell {
+  grid-template-columns: 240px minmax(0, 1fr);
+}
+.sidebar {
+  padding: 26px 16px 0;
+}
+.topbar {
+  height: 72px;
+  padding: 0 40px;
+}
+.workspace {
+  max-width: 1180px;
+  padding: 40px 44px 0;
+}
+.workspace h1 {
+  font-size: 36px;
+  letter-spacing: -0.035em;
+  margin-top: 4px;
+}
+.workspace .muted,
+.workspace > p {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.workspace h2 {
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.workspace .panel + .panel,
+.workspace section + section {
+  margin-top: 0;
+}
+.cards,
+.stats {
+  gap: 22px;
+}
+.panel,
+.autofill-card,
+.stat-card {
+  padding: 28px;
+}
+.stat-card {
+  padding: 24px;
+}
+.stat-card strong {
+  font-size: 36px;
+}
+.quick-grid {
+  gap: 14px;
+}
+.welcome-banner {
+  padding: 34px 40px;
+  min-height: 220px;
+}
+.welcome-banner h2 {
+  font-size: 30px;
+  line-height: 1.2;
+}
+.page-heading {
+  margin-bottom: 30px;
+}
+.workspace-footer {
+  margin-top: 48px;
+}
+button,
+.button,
+input,
+textarea,
+select {
+  font-size: 14.5px;
+}
+label {
+  font-size: 13.5px;
+}
+@media (max-width: 1100px) {
+  .workspace {
+    padding: 32px 28px 0;
+  }
+  .shell {
+    grid-template-columns: 232px minmax(0, 1fr);
+  }
+}
+.course {
+  align-items: stretch;
+}
+.course > .course-cover {
+  width: 100%;
+  align-self: stretch;
 }
