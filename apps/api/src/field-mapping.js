@@ -79,23 +79,20 @@ export function fieldMappingRouter({ pool, ai, roles = roleModels() }) {
   const body = z.object({
     columns: z.array(z.string().trim().min(1).max(120)).min(1).max(100),
     samples: z.record(z.string().max(120), z.string().max(200)).optional(),
-    provider: z.enum(["local", "cloud"]).default("cloud"),
     cloudConsent: z.boolean().optional(),
   }).strict();
 
   // Proposes mappings only; nothing is written to the profile.
   router.post("/propose", async (req, res) => {
     const input = body.parse(req.body);
-    const cloud = input.provider === "cloud";
-    if (cloud && input.cloudConsent !== true)
-      return res.status(400).json({ error: "Confirm sending column names and sample values to the cloud model." });
-    const model = cloud ? roles.integration.cloud : roles.autofill.local;
     const sampleText = input.columns.map((c) => `${c}${input.samples?.[c] ? ` (example: ${input.samples[c]})` : ""}`).join("\n");
-    let result;
+    let picked;
     try {
-      result = await ai.json({
-        provider: cloud ? "cloud" : "local",
-        model,
+      picked = await ai.jsonAuto({
+        cloudConsent: input.cloudConsent === true,
+        cloudModel: roles.integration.cloud,
+        localModel: roles.autofill.local,
+        localFallback: roles.autofill.localFallback,
         system: SYSTEM,
         user: `ALLOWED TARGETS: ${ALLOWED_TARGETS.join(", ")}\n--- COLUMNS START ---\n${sampleText}\n--- COLUMNS END ---`,
         schema: mappingSchema,
@@ -104,7 +101,11 @@ export function fieldMappingRouter({ pool, ai, roles = roleModels() }) {
     } catch (error) {
       return res.status(503).json({ error: error.message || "Mapping failed" });
     }
-    res.json({ model, provider: cloud ? "cloud" : "local", mappings: reviewMappings(input.columns, result.mappings || []) });
+    res.json({
+      model: picked.model,
+      provider: picked.provider,
+      mappings: reviewMappings(input.columns, picked.result.mappings || []),
+    });
   });
 
   return router;

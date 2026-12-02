@@ -68,17 +68,13 @@ export function extractionRouter({ pool, ai, roles = roleModels() }) {
       [sourceId, req.user.id],
     );
     if (!rows[0]) return res.status(404).json({ error: "Accepted source not found" });
-    const cloud = req.body?.provider === "cloud";
-    const config = roles.extraction;
-    const model = cloud ? config.cloud : config.local;
-    if (!model) return res.status(400).json({ error: "No model configured" });
-    if (cloud && req.body?.cloudConsent !== true)
-      return res.status(400).json({ error: "Confirm sending this page to the cloud model." });
-    let result;
+    const cloudConsent = req.body?.cloudConsent === true;
+    let picked;
     try {
-      result = await ai.json({
-        provider: cloud ? "cloud" : "local",
-        model,
+      picked = await ai.jsonAuto({
+        cloudConsent,
+        cloudModel: roles.extraction.cloud,
+        localModel: roles.extraction.local,
         system: SYSTEM,
         user: `SOURCE URL: ${rows[0].source_url}\n--- PAGE TEXT START ---\n${rows[0].content.slice(0, 14000)}\n--- PAGE TEXT END ---`,
         schema: resultSchema,
@@ -87,6 +83,7 @@ export function extractionRouter({ pool, ai, roles = roleModels() }) {
     } catch (error) {
       return res.status(503).json({ error: error.message || "Extraction failed" });
     }
+    const { result, provider, model } = picked;
     const drafts = (result.records || []).map((r) => ({
       record_type: r.record_type,
       data: { title: r.title, ...Object.fromEntries(Object.entries(r.fields).filter(([, v]) => v !== null)) },
@@ -100,7 +97,7 @@ export function extractionRouter({ pool, ai, roles = roleModels() }) {
         "INSERT INTO extraction_drafts(user_id,source_id,record_type,data,missing_fields,warnings,model) VALUES($1,$2,$3,$4::jsonb,$5,$6,$7)",
         [req.user.id, sourceId, d.record_type, JSON.stringify(d.data), d.missing_fields, d.warnings, model],
       );
-    res.status(201).json({ drafts: drafts.length, provider: cloud ? "cloud" : "local", model });
+    res.status(201).json({ drafts: drafts.length, provider, model });
   });
 
   router.get("/drafts", async (req, res) => {

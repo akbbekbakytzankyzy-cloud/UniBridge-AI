@@ -239,49 +239,26 @@ export default function BrowserImports() {
 function ExtractButton({ item, act, busy }) {
   const { t } = useI18n();
   const [cloudConsent, setCloudConsent] = useState(false);
-  const [provider, setProvider] = useState("local");
   const [result, setResult] = useState("");
   return (
     <div>
       <label>
         <input
-          type="radio"
-          name={`provider-${item.id}`}
-          checked={provider === "local"}
-          onChange={() => setProvider("local")}
+          type="checkbox"
+          checked={cloudConsent}
+          onChange={(e) => setCloudConsent(e.target.checked)}
           disabled={busy}
         />{" "}
-        {t("Analyse locally (Ollama, qwen3:4b)")}
-      </label>{" "}
-      <label>
-        <input
-          type="radio"
-          name={`provider-${item.id}`}
-          checked={provider === "cloud"}
-          onChange={() => setProvider("cloud")}
-          disabled={busy}
-        />{" "}
-        {t("Analyse in the cloud (Claude Haiku 5.5)")}
+        {t("I agree to send this page text to OpenRouter.")}
       </label>
-      {provider === "cloud" && (
-        <label>
-          <br />
-          <input
-            type="checkbox"
-            checked={cloudConsent}
-            onChange={(e) => setCloudConsent(e.target.checked)}
-            disabled={busy}
-          />{" "}
-          {t("I agree to send this page text to OpenRouter.")}
-        </label>
-      )}
+      <br />
+      <small className="muted">{t("Without this, the local model on the server reads the page.")}</small>
       <br />
       <button
-        disabled={busy || (provider === "cloud" && !cloudConsent)}
+        disabled={busy}
         onClick={() =>
           act(async () => {
             const r = await api(`/extraction/sources/${item.id}/extract`, {
-              provider,
               cloudConsent,
             });
             setResult(

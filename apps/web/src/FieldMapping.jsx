@@ -7,7 +7,6 @@ import { useI18n } from "./i18n.jsx";
 export default function FieldMapping() {
   const { t } = useI18n();
   const [text, setText] = useState("");
-  const [provider, setProvider] = useState("local");
   const [consent, setConsent] = useState(false);
   const [rows, setRows] = useState([]);
   const [error, setError] = useState("");
@@ -22,7 +21,6 @@ export default function FieldMapping() {
     try {
       const r = await api("/field-mapping/propose", {
         columns,
-        provider,
         cloudConsent: consent,
       });
       setRows(r.mappings);
@@ -48,37 +46,19 @@ export default function FieldMapping() {
           placeholder={"Fio\nKafedra\nDolzhnost\nTelefon"}
         />
       </label>
-      <label>
+      <label className="inline-check">
         <input
-          type="radio"
-          name="map-provider"
-          checked={provider === "local"}
-          onChange={() => setProvider("local")}
+          type="checkbox"
+          checked={consent}
+          disabled={busy}
+          onChange={(e) => setConsent(e.target.checked)}
         />{" "}
-        {t("Local model (Ollama)")}
-      </label>{" "}
-      <label>
-        <input
-          type="radio"
-          name="map-provider"
-          checked={provider === "cloud"}
-          onChange={() => setProvider("cloud")}
-        />{" "}
-        {t("Cloud model (Claude Opus 5.5)")}
+        {t("I agree to send these column names to OpenRouter.")}
       </label>
-      {provider === "cloud" && (
-        <label className="inline-check">
-          <input
-            type="checkbox"
-            checked={consent}
-            onChange={(e) => setConsent(e.target.checked)}
-          />{" "}
-          {t("I agree to send these column names to OpenRouter.")}
-        </label>
-      )}
+      <small className="muted">{t("Without this, the local model on the server makes the proposal.")}</small>
       <button
         type="button"
-        disabled={busy || !columns.length || (provider === "cloud" && !consent)}
+        disabled={busy || !columns.length}
         onClick={propose}
       >
         {busy ? t("Analysing…") : t("Propose mapping")}

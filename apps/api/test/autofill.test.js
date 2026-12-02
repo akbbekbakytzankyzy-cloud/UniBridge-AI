@@ -6,6 +6,7 @@ import { vector } from "@electric-sql/pglite-pgvector";
 import { createApp } from "../src/app.js";
 import { applyMigrations } from "../src/migrations.js";
 import { hashPassword } from "../src/security.js";
+import { autoAi } from "./auto-ai.js";
 
 const profile = JSON.parse(readFileSync(new URL("./fixtures/synthetic/profile.json", import.meta.url), "utf8"));
 
@@ -27,11 +28,11 @@ test("autofill suggests only empty, confirmed-sourced values and never overwrite
     { field: "name_cyrillic", value: "Changed Name", source: "[ORCID]", reason: "wrong, already filled" },
     { field: "position", value: "Professor", source: "[P1]", reason: "invented" },
   ] };
-  const ai = { json: async ({ provider, model, user }) => {
+  const ai = autoAi({ json: async ({ provider, model, user }) => {
     prompts.push({ provider, model, user });
     if (reply === "fail") throw new Error("down");
     return reply;
-  } };
+  } });
   const app = await createApp(db, { ai: { client: ai } });
   const server = app.listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));

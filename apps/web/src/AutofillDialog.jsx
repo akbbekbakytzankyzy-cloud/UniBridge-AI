@@ -3,8 +3,8 @@ import { createPortal } from "react-dom";
 import { api } from "./api.js";
 import { useI18n } from "./i18n.jsx";
 
-// "Auto-fill with AI": the owner picks the sources, then the model
-// (cloud models first, then local), reviews the suggestions and ticks what to fill.
+// "Auto-fill with AI": the owner picks the sources and whether cloud AI may read
+// them; the server picks the model. The owner reviews the suggestions and ticks what to fill.
 // Nothing is saved until "Fill selected fields".
 export default function AutofillButton({ profile, dirty, onApplied, setNotice }) {
   const [open, setOpen] = useState(false);
@@ -34,7 +34,6 @@ function AutofillDialog({ profile, onClose, onApplied }) {
   const { t } = useI18n();
   const [options, setOptions] = useState(null);
   const [chosen, setChosen] = useState(new Set());
-  const [choice, setChoice] = useState("");
   const [consent, setConsent] = useState(false);
   const [items, setItems] = useState([]);
   const [picked, setPicked] = useState({});
@@ -48,9 +47,6 @@ function AutofillDialog({ profile, onClose, onApplied }) {
       .then((o) => {
         setOptions(o);
         setChosen(new Set(o.sources.map((s) => s.key)));
-        if (o.cloud.available && o.cloud.models[0]) setChoice(`cloud|${o.cloud.models[0]}`);
-        else if (o.local.models.includes(o.local.default)) setChoice(`local|${o.local.default}`);
-        else if (o.local.models[0]) setChoice(`local|${o.local.models[0]}`);
       })
       .catch((e) => setError(e.message));
     const onKey = (e) => e.key === "Escape" && onClose();
@@ -58,18 +54,7 @@ function AutofillDialog({ profile, onClose, onApplied }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const [provider, ...rest] = choice.split("|");
-  const model = rest.join("|");
-  const modelOptions = options
-    ? [
-        ...options.cloud.models.map((m) => ({
-          value: `cloud|${m}`,
-          label: `${m} · ${t("cloud (OpenRouter)")}`,
-          disabled: !options.cloud.available,
-        })),
-        ...options.local.models.map((m) => ({ value: `local|${m}`, label: `${m} · ${t("local (Ollama)")}` })),
-      ]
-    : [];
+  const cloudOffered = Boolean(options?.cloud.available);
   const toggle = (key) =>
     setChosen((current) => {
       const next = new Set(current);
@@ -85,9 +70,7 @@ function AutofillDialog({ profile, onClose, onApplied }) {
     try {
       const r = await api("/autofill/profile/suggest", {
         sources: [...chosen],
-        provider,
-        model,
-        cloudConsent: provider === "cloud" ? consent : undefined,
+        cloudConsent: cloudOffered && consent,
       });
       setItems(r.suggestions || []);
       setPicked(Object.fromEntries((r.suggestions || []).map((s) => [s.field, true])));
@@ -131,7 +114,6 @@ function AutofillDialog({ profile, onClose, onApplied }) {
     }
   }
 
-  const cloudChosen = provider === "cloud";
   return createPortal(
     <div className="modal-backdrop" onClick={onClose}>
       <section
@@ -170,18 +152,7 @@ function AutofillDialog({ profile, onClose, onApplied }) {
                 </label>
               ))}
             </fieldset>
-            <label>
-              {t("AI model (cloud first)")}
-              <select value={choice} disabled={busy} onChange={(e) => setChoice(e.target.value)}>
-                {modelOptions.map((m) => (
-                  <option key={m.value} value={m.value} disabled={m.disabled}>
-                    {m.label}
-                    {m.disabled ? ` (${t("not configured on the server")})` : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {cloudChosen && (
+            {cloudOffered && (
               <label className="inline-check">
                 <input
                   type="checkbox"
@@ -192,14 +163,14 @@ function AutofillDialog({ profile, onClose, onApplied }) {
                 {t("Send the selected sources to OpenRouter for this request.")}
               </label>
             )}
-            {!modelOptions.length && (
-              <p role="alert" className="error">
-                {t("No AI model is available. Ask the administrator to start Ollama or configure OpenRouter on the server.")}
-              </p>
-            )}
+            <small className="muted">
+              {cloudOffered
+                ? t("Without this, the local model on the server does the work.")
+                : t("Cloud AI is not configured on the server, so the local model does the work.")}
+            </small>
             <button
               type="button"
-              disabled={busy || !chosen.size || !choice || (cloudChosen && !consent)}
+              disabled={busy || !chosen.size}
               onClick={findValues}
             >
               {t(busy && !items.length ? "Working…" : "Find values")}

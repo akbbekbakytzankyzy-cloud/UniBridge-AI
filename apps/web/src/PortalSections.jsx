@@ -642,8 +642,6 @@ export function StudentProfile({ user }) {
 export function AIWorkspace({ teacher = false, page = "", onClose }) {
   const { t } = useI18n();
   const [connection, setConnection] = useState(null);
-  const [mode, setMode] = useState("local");
-  const [model, setModel] = useState("");
   const [grounded, setGrounded] = useState(teacher);
   const [cloudConsent, setCloudConsent] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -653,17 +651,11 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState("");
   const threadRef = useRef(null);
-  const cloud = mode === "cloud";
-  const locals = (connection?.models || []).filter((m) => m.provider === "local");
-  const activeModel = cloud
-    ? connection?.cloud?.available
-      ? connection.cloud.model
-      : ""
-    : model;
-  const online = cloud ? connection?.cloud?.available : connection?.local?.available;
-  const connectionLabel = online
-    ? cloud && connection?.cloud?.status !== "connected" ? t("Configured") : t("Connected")
-    : t("Not connected");
+  // The server picks the model: cloud whenever it is configured, otherwise
+  // the local model. The person does not choose a model.
+  const cloud = Boolean(connection?.cloud?.available);
+  const online = cloud || Boolean(connection?.local?.available);
+  const connectionLabel = !online ? t("Not connected") : cloud ? t("Cloud") : t("Local backup");
   const locked = busy || messages.length > 0;
 
   useEffect(() => {
@@ -681,18 +673,6 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
       const data = await api("/ai/status");
       setConnection(data);
       setError("");
-      const names = (data.models || []).filter((m) => m.provider === "local");
-      setModel((current) =>
-        names.some((m) => m.name === current)
-          ? current
-          : names.find((m) => m.name === "qwen3:4b")?.name ||
-            names.find((m) => m.name === "qwen3:1.7b")?.name ||
-            names[0]?.name ||
-            "",
-      );
-      // Cloud is offered first whenever it is configured, also for a chat
-      // that already has messages: the local CPU model on the server is slow.
-      setMode(data.cloud?.available ? "cloud" : "local");
     } catch (e) {
       setError(e.message);
     }
@@ -707,7 +687,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
 
   async function send(e) {
     e?.preventDefault();
-    if (busy || !prompt.trim() || !activeModel) return;
+    if (busy || !prompt.trim() || !online) return;
     const question = prompt.trim();
     const context = [
       ...messages.slice(-10).map(({ role, content }) => ({ role, content })),
@@ -718,7 +698,6 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
     setError("");
     try {
       const data = await api("/ai/chat", {
-        model: activeModel,
         messages: context,
         // Local chat queries only the specific records needed for this question.
         // Both providers use the record tools: the model asks only for the
@@ -735,6 +714,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
           truncated: data.truncated,
           grounding: data.grounding,
           toolsUsed: data.toolsUsed,
+          fallback: data.fallback === true,
         },
       ]);
       setPrompt("");
@@ -761,48 +741,6 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
           <p className="assistant-context">{t("Looking at:")} {page ? t(page) : "UniBridgeAI"}</p>
         </div>
         <div className="assistant-controls">
-          <div className="seg" role="group" aria-label={t("Where the assistant runs")}>
-            <button
-              type="button"
-              className={cloud ? "on" : ""}
-              aria-pressed={cloud}
-              disabled={locked || !connection?.cloud?.available}
-              title={connection?.cloud?.error}
-              onClick={() => {
-                setMode("cloud");
-                // Cloud starts without private profile data. If the user opts
-                // in to using it, expose the consent control immediately.
-                setGrounded(false);
-                setCloudConsent(false);
-                if (teacher) setSettingsOpen(true);
-              }}
-            >
-              {t("Cloud")}
-            </button>
-            <button
-              type="button"
-              className={!cloud ? "on" : ""}
-              aria-pressed={!cloud}
-              disabled={locked}
-              onClick={() => setMode("local")}
-            >
-              {t("Local")}
-            </button>
-          </div>
-          {!cloud && (
-            <select
-              className="assistant-model"
-              aria-label={t("Local model")}
-              value={model}
-              disabled={locked}
-              onChange={(e) => setModel(e.target.value)}
-            >
-              {!model && <option value="">{t("No local model")}</option>}
-              {locals.map((m) => (
-                <option key={m.name}>{m.name}</option>
-              ))}
-            </select>
-          )}
           <span className={"assistant-status " + (online ? "ok" : "off")} title={connectionLabel}>
             {connectionLabel}
           </span>
@@ -907,12 +845,13 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
         {messages.map((m, i) => (
           <div className={"bubble " + m.role} key={i}>
             <div className="bubble-text">{m.content}</div>
-            {(m.toolsUsed?.length > 0 || m.grounding || m.truncated) && (
+            {(m.toolsUsed?.length > 0 || m.grounding || m.truncated || m.fallback) && (
               <small className="bubble-meta">
                 {m.toolsUsed?.length > 0 && <>{t("Looked up:")} {m.toolsUsed.join(", ")}. </>}
                 {m.grounding && (
                   <>{t("Used")} {m.grounding.included} {t("of")} {m.grounding.publications} {t("publications.")} </>
                 )}
+                {m.fallback && <>{t("Cloud AI did not answer, so the local model replied.")} </>}
                 {m.truncated && <>{t("Reply was cut short.")}</>}
               </small>
             )}
@@ -947,7 +886,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
           type="submit"
           className="send"
           aria-label={t("Send")}
-          disabled={busy || !activeModel || !prompt.trim() || (cloud && grounded && !cloudConsent)}
+          disabled={busy || !online || !prompt.trim() || (cloud && grounded && !cloudConsent)}
         >
           <Icon name="arrow" size={18} />
         </button>

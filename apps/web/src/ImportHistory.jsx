@@ -143,23 +143,19 @@ export default function ImportHistory() {
   );
 }
 
-// Short AI description of one snapshot. Local is the default; cloud is offered first when configured.
+// Short AI description of one snapshot. The server picks the model: cloud when the
+// owner allows it below, otherwise the local model.
 function ImportDescription({ row, onSaved }) {
   const { t } = useI18n();
   const [summary, setSummary] = useState(row.ai_summary || "");
   const [model, setModel] = useState(row.ai_summary_model || "");
   const [cloud, setCloud] = useState(null);
-  const [provider, setProvider] = useState("local");
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
     api("/ai/status")
-      .then((s) => {
-        const available = Boolean(s.cloud?.available);
-        setCloud(available);
-        setProvider(available ? "cloud" : "local");
-      })
+      .then((s) => setCloud(Boolean(s.cloud?.available)))
       .catch(() => setCloud(false));
   }, []);
   async function describe(refresh = false) {
@@ -167,8 +163,7 @@ function ImportDescription({ row, onSaved }) {
     setError("");
     try {
       const r = await api(`/browser-imports/${row.id}/describe`, {
-        provider,
-        cloudConsent: provider === "cloud" ? consent : undefined,
+        cloudConsent: consent,
         refresh,
       });
       setSummary(r.summary);
@@ -194,30 +189,20 @@ function ImportDescription({ row, onSaved }) {
   return (
     <div>
       <p className="muted">{t("Ask AI for a short description of this snapshot. It reads the saved text only.")}</p>
-      {cloud !== null && (
-        <fieldset className="inline-fieldset">
-          <legend>{t("Model")}</legend>
-          {cloud && (
-            <label className="inline-check">
-              <input type="radio" checked={provider === "cloud"} disabled={busy} onChange={() => setProvider("cloud")} />{" "}
-              {t("Cloud (OpenRouter)")}
-            </label>
-          )}
-          <label className="inline-check">
-            <input type="radio" checked={provider === "local"} disabled={busy} onChange={() => setProvider("local")} />{" "}
-              {t("Local (Ollama)")}
-          </label>
-        </fieldset>
-      )}
-      {provider === "cloud" && (
+      {cloud === true && (
         <label className="inline-check">
           <input type="checkbox" checked={consent} disabled={busy} onChange={(e) => setConsent(e.target.checked)} />{" "}
           {t("Send this snapshot text to OpenRouter.")}
         </label>
       )}
+      {cloud !== null && (
+        <small className="muted">
+          {cloud ? t("Without this, the local model on the server writes the description.") : t("Cloud AI is not configured on the server, so the local model writes the description.")}
+        </small>
+      )}
       <button
         type="button"
-        disabled={busy || cloud === null || (provider === "cloud" && !consent)}
+        disabled={busy || cloud === null}
         onClick={() => describe(false)}
       >
         {busy ? t("Describing…") : t("Describe with AI")}

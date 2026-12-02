@@ -207,8 +207,9 @@ export function browserImportsRouter(pool, { ai, roles = roleModels() } = {}) {
     res.send(body);
   });
 
-  // AI description of one snapshot. Local by default; cloud only with consent.
-  // The result is cached on the row so the same snapshot is not described twice.
+  // AI description of one snapshot. The server picks cloud or local; cloud is
+  // used only with the owner's consent. The result is cached on the row so the
+  // same snapshot is not described twice.
   router.post(
     "/:id/describe",
     rateLimit({ windowMs: 60000, limit: 10 }),
@@ -216,7 +217,6 @@ export function browserImportsRouter(pool, { ai, roles = roleModels() } = {}) {
       const id = z.uuid().parse(req.params.id);
       const input = z
         .object({
-          provider: z.enum(["local", "cloud"]).default("local"),
           cloudConsent: z.boolean().optional(),
           refresh: z.boolean().optional(),
         })
@@ -231,15 +231,12 @@ export function browserImportsRouter(pool, { ai, roles = roleModels() } = {}) {
       if (row.ai_summary && !input.refresh)
         return res.json({ summary: row.ai_summary, model: row.ai_summary_model, cached: true });
       if (!ai) return res.status(503).json({ error: "AI is not configured" });
-      const cloud = input.provider === "cloud";
-      if (cloud && input.cloudConsent !== true)
-        return res.status(400).json({ error: "Confirm sending this snapshot to the cloud model." });
-      const model = cloud ? roles.extraction.cloud : roles.extraction.local;
-      let result;
+      let picked;
       try {
-        result = await ai.json({
-          provider: cloud ? "cloud" : "local",
-          model,
+        picked = await ai.jsonAuto({
+          cloudConsent: input.cloudConsent === true,
+          cloudModel: roles.extraction.cloud,
+          localModel: roles.extraction.local,
           system: SUMMARY_SYSTEM,
           user: `SOURCE: ${row.source_url}\n--- SNAPSHOT START ---\n${row.content.slice(0, 14000)}\n--- SNAPSHOT END ---`,
           schema: {
@@ -253,13 +250,14 @@ export function browserImportsRouter(pool, { ai, roles = roleModels() } = {}) {
       } catch (error) {
         return res.status(503).json({ error: error.message || "Description failed" });
       }
-      const summary = String(result.summary || "").trim().slice(0, 800);
+      const model = picked.model;
+      const summary = String(picked.result.summary || "").trim().slice(0, 800);
       if (!summary) return res.status(502).json({ error: "The model returned no description" });
       await pool.query(
         "UPDATE browser_imports SET ai_summary=$3, ai_summary_model=$4 WHERE id=$1 AND user_id=$2",
         [id, req.user.id, summary, model],
       );
-      res.json({ summary, model, cached: false });
+      res.json({ summary, model, provider: picked.provider, cached: false });
     },
   );
 

@@ -4,6 +4,33 @@ const OPENROUTER = "https://openrouter.ai/api/v1/chat/completions";
 
 export class AIUnavailableError extends Error {}
 
+// Provider is chosen by the server, not by the owner. Cloud is tried first when
+// the server has a key and the owner agreed to send this data; local models
+// answer when cloud is not allowed or fails. Returns the answer and what served it.
+export async function runAutomatic(
+  json,
+  { cloudAvailable, cloudConsent = false, cloudModel, localModel, localFallback, signal, ...rest },
+) {
+  const attempts = [];
+  if (cloudAvailable && cloudConsent === true && cloudModel) attempts.push({ provider: "cloud", model: cloudModel });
+  if (localModel) attempts.push({ provider: "local", model: localModel });
+  if (localFallback) attempts.push({ provider: "local", model: localFallback });
+  if (!attempts.length) throw new AIUnavailableError("No AI model is configured");
+  let lastError;
+  for (const attempt of attempts) {
+    try {
+      const result = await json({ ...rest, ...attempt, signal });
+      return { result, ...attempt };
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      // The last attempt is what the owner's request ended on; the journal records it.
+      error.attempted = attempt;
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
 export function createAIClient({
   fetcher = fetch,
   apiKey = process.env.OPENROUTER_API_KEY || "",
@@ -103,6 +130,9 @@ export function createAIClient({
     }
   }
 
+  // Provider is chosen by the server, not by the owner. See runAutomatic.
+  const jsonAuto = (options) => runAutomatic(json, { ...options, cloudAvailable: Boolean(apiKey) });
+
   async function embed(model, texts) {
     const r = await fetcher(new URL("/api/embed", local), {
       method: "POST",
@@ -118,5 +148,5 @@ export function createAIClient({
     return data.embeddings;
   }
 
-  return { cloudConfigured: Boolean(apiKey), localModels, json, embed };
+  return { cloudConfigured: Boolean(apiKey), localModels, json, jsonAuto, embed };
 }

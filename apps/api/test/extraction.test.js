@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { createApp } from "../src/app.js";
+import { autoAi } from "./auto-ai.js";
 import { applyMigrations } from "../src/migrations.js";
 import { hashPassword } from "../src/security.js";
 
@@ -42,7 +43,7 @@ test("extraction makes drafts only, reports missing values and never confirms wi
     sourceIds[p.id] = rows[0].id;
   }
   const seenPrompts = [];
-  const ai = {
+  const ai = autoAi({
     json: async ({ user, schema, provider }) => {
       seenPrompts.push(user);
       assert.equal(provider, "local");
@@ -50,7 +51,7 @@ test("extraction makes drafts only, reports missing values and never confirms wi
       const page = pages.find((p) => user.includes(p.text.slice(0, 40)));
       return modelAnswers[page.id];
     },
-  };
+  });
   const app = await createApp(db, { ai: { client: ai } });
   const server = app.listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
@@ -64,8 +65,10 @@ test("extraction makes drafts only, reports missing values and never confirms wi
   const r1 = await call(`/extraction/sources/${sourceIds.P1}/extract`);
   assert.equal(r1.status, 201);
   assert.match(seenPrompts[0], /PAGE TEXT START/);
-  // Cloud use without consent is refused.
-  assert.equal((await call(`/extraction/sources/${sourceIds.P2}/extract`, "POST", { provider: "cloud" })).status, 400);
+  // Cloud is not used without the owner's consent, whatever the request asks for.
+  const noConsent = await call(`/extraction/sources/${sourceIds.P2}/extract`, "POST", { provider: "cloud" });
+  assert.equal(noConsent.status, 201);
+  assert.equal((await noConsent.json()).provider, "local");
 
   await call(`/extraction/sources/${sourceIds.P2}/extract`);
   await call(`/extraction/sources/${sourceIds.P3}/extract`);

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { createApp } from "../src/app.js";
+import { autoAi } from "./auto-ai.js";
 import { applyMigrations } from "../src/migrations.js";
 import { hashPassword } from "../src/security.js";
 import { versionStatuses, duCsv } from "../src/browser-imports.js";
@@ -72,14 +73,14 @@ test("describe asks the model for a summary, requires consent for cloud and cach
     [uid],
   );
   const calls = [];
-  const ai = {
+  const ai = autoAi({
     cloudConfigured: true,
     localModels: async () => [{ name: "qwen3:4b" }],
     json: async (args) => {
       calls.push(args);
       return { summary: "Three publications from 2024 and 2025." };
     },
-  };
+  });
   const app = await createApp(db, { ai: { client: ai } });
   const server = app.listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
@@ -88,13 +89,11 @@ test("describe asks the model for a summary, requires consent for cloud and cach
   const cookie = (await fetch(base + "/auth/login", { method: "POST", headers: { "Content-Type": "application/json", Origin: "http://localhost:5173" }, body: JSON.stringify({ email: "t@test.edu", password: "Test-password-123" }) })).headers.get("set-cookie").split(";")[0];
   const post = (path, body) => fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie, Origin: "http://localhost:5173" }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json() }));
 
-  const cloudNoConsent = await post(`/browser-imports/${src.id}/describe`, { provider: "cloud" });
-  assert.equal(cloudNoConsent.status, 400);
-  assert.equal(calls.length, 0, "no model call without consent");
-
-  const local = await post(`/browser-imports/${src.id}/describe`, {});
+  // Without consent the snapshot stays on the local model, even if cloud is requested.
+  const local = await post(`/browser-imports/${src.id}/describe`, { cloudConsent: false });
   assert.equal(local.status, 200);
   assert.equal(local.body.summary, "Three publications from 2024 and 2025.");
+  assert.equal(local.body.provider, "local");
   assert.equal(calls[0].provider, "local");
 
   const again = await post(`/browser-imports/${src.id}/describe`, {});

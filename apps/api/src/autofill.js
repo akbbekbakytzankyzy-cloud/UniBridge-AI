@@ -3,7 +3,7 @@
 // the suggestions they ticked. Filled fields are never overwritten.
 import { Router } from "express";
 import { z } from "zod";
-import { roleModels, hasLocalModel } from "./ai-models.js";
+import { roleModels } from "./ai-models.js";
 import { sourceGroup, IMPORT_SOURCE_LABELS } from "./import-sources.js";
 
 // Fields the model may suggest. Contact and private HR fields are excluded.
@@ -54,8 +54,6 @@ Rules:
 
 const bodySchema = z.object({
   sources: z.array(z.enum(AUTOFILL_SOURCES)).min(1).max(20).optional(),
-  provider: z.enum(["cloud", "local"]).default("local"),
-  model: z.string().trim().min(1).max(120).optional(),
   cloudConsent: z.boolean().optional(),
 }).strict();
 
@@ -81,10 +79,8 @@ export function autofillRouter({ pool, ai, roles = roleModels() }) {
       console.error("Could not record AI autofill lookup", error);
     }
   }
-  // Cloud models offered: the configured cloud model of each task, without repeats.
-  const cloudChoices = () => [...new Set(Object.values(roles).map((r) => r.cloud).filter(Boolean))];
-
-  // What the owner can choose from: sources with data, cloud models first, then local.
+  // What the owner can use: sources with data and whether cloud AI is configured.
+  // The server picks the model; the owner only decides whether data may go to the cloud.
   router.get("/options", async (req, res) => {
     const userId = req.user.id;
     const [{ rows: [profile] }, { rows: pubs }, { rows: drafts }, { rows: imports }] = await Promise.all([
@@ -102,8 +98,7 @@ export function autofillRouter({ pool, ai, roles = roleModels() }) {
     const sources = Object.keys(counts).filter((k) => counts[k] > 0).map((key) => ({ key, label: sourceName(key), count: counts[key] }));
     res.json({
       sources,
-      cloud: { available: Boolean(ai.cloudConfigured), models: cloudChoices() },
-      local: { models: await installedLocal(), default: roles.autofill.local },
+      cloud: { available: Boolean(ai.cloudConfigured) },
     });
   });
 
@@ -138,28 +133,6 @@ export function autofillRouter({ pool, ai, roles = roleModels() }) {
     return { details, empty, confirmed: lines.join("\n") };
   }
 
-  // Validates the owner's choice. A cloud model must be a configured one and needs consent;
-  // a local model must be installed. No silent substitution when the owner chose a model.
-  const installedLocal = async () =>
-    typeof ai.localModels === "function" ? ai.localModels().then((list) => list.map((m) => m.name), () => []) : [];
-  async function resolveModel(input) {
-    if (input.provider === "cloud") {
-      if (!ai.cloudConfigured) throw Object.assign(new Error("Cloud AI is not configured on the server."), { status: 400 });
-      if (input.cloudConsent !== true)
-        throw Object.assign(new Error("Confirm sending the selected data to the cloud model."), { status: 400 });
-      const model = input.model || roles.extraction.cloud;
-      if (!cloudChoices().includes(model)) throw Object.assign(new Error("Choose a configured cloud model."), { status: 400 });
-      return { provider: "cloud", model, fallback: null };
-    }
-    const installed = await installedLocal();
-    if (input.model) {
-      if (!hasLocalModel(installed.map((name) => ({ name })), input.model))
-        throw Object.assign(new Error(`Local model ${input.model} is not installed.`), { status: 400 });
-      return { provider: "local", model: input.model, fallback: null };
-    }
-    return { provider: "local", model: roles.autofill.local, fallback: roles.autofill.localFallback };
-  }
-
   router.post("/profile/suggest", async (req, res) => {
     let input;
     try {
@@ -167,45 +140,40 @@ export function autofillRouter({ pool, ai, roles = roleModels() }) {
     } catch (e) {
       return res.status(400).json({ error: "Invalid autofill request." });
     }
-    let choice;
-    try {
-      choice = await resolveModel(input);
-    } catch (e) {
-      return res.status(e.status || 400).json({ error: e.message });
-    }
     const sources = input.sources || ["profile_ids", "publications", "drafts"];
     const { details, empty, confirmed } = await gather(req.user.id, sources);
     if (!empty.length) {
-      await recordLookup(req.user.id, choice, [], "not_found");
+      await recordLookup(req.user.id, {}, [], "not_found");
       return res.json({ suggestions: [], note: "All autofillable fields are already filled." });
     }
     if (!confirmed.trim()) {
-      await recordLookup(req.user.id, choice, [], "not_found");
+      await recordLookup(req.user.id, {}, [], "not_found");
       return res.json({ suggestions: [], note: "The chosen sources have no data yet. Accept an import or confirm a record first." });
     }
     const user = `EMPTY FIELDS: ${empty.join(", ")}\n--- CONFIRMED DATA START ---\n${confirmed}\n--- CONFIRMED DATA END ---`;
-    let result;
+    let picked;
     try {
-      result = await ai.json({ provider: choice.provider, model: choice.model, system: SYSTEM, user, schema: suggestionSchema, maxTokens: 1024 });
+      picked = await ai.jsonAuto({
+        cloudConsent: input.cloudConsent === true,
+        cloudModel: roles.extraction.cloud,
+        localModel: roles.autofill.local,
+        localFallback: roles.autofill.localFallback,
+        system: SYSTEM,
+        user,
+        schema: suggestionSchema,
+        maxTokens: 1024,
+      });
     } catch (error) {
-      if (!choice.fallback) {
-        await recordLookup(req.user.id, choice, [], "failed");
-        return res.status(503).json({ error: error.message || "The chosen model is unavailable." });
-      }
-      try {
-        result = await ai.json({ provider: "local", model: choice.fallback, system: SYSTEM, user, schema: suggestionSchema, maxTokens: 1024 });
-        choice.model = choice.fallback;
-      } catch (err) {
-        await recordLookup(req.user.id, choice, [], "failed");
-        return res.status(503).json({ error: err.message || "Local model unavailable" });
-      }
+      await recordLookup(req.user.id, error.attempted || {}, [], "failed");
+      return res.status(503).json({ error: error.message || "AI is unavailable." });
     }
+    const choice = { provider: picked.provider, model: picked.model };
     // Keep only fields that are really empty, and values that appear in the chosen data.
-    const kept = (result.suggestions || []).filter(
+    const kept = (picked.result.suggestions || []).filter(
       (s) => empty.includes(s.field) && confirmed.includes(s.value) && !details[s.field],
     );
     await recordLookup(req.user.id, choice, kept, kept.length ? "ok" : "not_found");
-    res.json({ suggestions: kept, dropped: (result.suggestions || []).length - kept.length, provider: choice.provider, model: choice.model });
+    res.json({ suggestions: kept, dropped: (picked.result.suggestions || []).length - kept.length, provider: choice.provider, model: choice.model });
   });
 
   // Applies only the suggestions the user chose, through the normal profile
