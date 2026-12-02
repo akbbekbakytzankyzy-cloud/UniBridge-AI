@@ -21,7 +21,7 @@ const GUIDE = [
   },
   {
     title: "Chat with the AI assistant",
-    body: "Open the assistant panel, choose Cloud or Local, and select a model. Cloud requests need your consent before your selected data is sent.",
+    body: "Open the assistant panel and ask a question. To include your records in a cloud request, allow sending them for this chat; otherwise the local model uses them on the server.",
     where: "Assistant button",
   },
   {
@@ -49,7 +49,7 @@ const FAQ = [
   },
   {
     q: "Is my data sent to a cloud AI provider?",
-    a: "Only when you choose a cloud model and allow sending the selected data for that request. Local models run through the configured Ollama server.",
+    a: "Your question may go to the cloud model when available. Your saved records are sent only after you allow it for that chat; otherwise record-based answers use the local model on the server.",
   },
   {
     q: "Can I trust AI suggestions?",

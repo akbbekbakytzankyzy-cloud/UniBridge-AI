@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { aiRouter } from "../src/ai.js";
-test("local AI validates conversation, restricts models and forwards bounded context", async (t) => {
+test("local AI validates conversation, ignores legacy model choice and forwards bounded context", async (t) => {
   const calls = [];
   const app = express();
   app.use(express.json());
@@ -55,7 +55,7 @@ test("local AI validates conversation, restricts models and forwards bounded con
         messages: [{ role: "user", content: "hello" }],
       })
     ).status,
-    400,
+    200,
   );
   const response = await post({
     model: "qwen3:1.7b",
@@ -63,6 +63,7 @@ test("local AI validates conversation, restricts models and forwards bounded con
   });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).message.content, "Test reply");
+  assert.equal(calls[0].model, "qwen3:1.7b", "the server selects the installed local chat model");
   assert.equal(calls[0].messages[0].role, "system");
   assert.equal(calls[0].messages[1].content, "hello");
   assert.equal(calls[0].options.num_gpu, 0);
@@ -121,16 +122,16 @@ test("cloud chat stays responsive while a local generation is busy", async (t) =
   await new Promise((resolve) => server.once("listening", resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}`;
-  const send = (model) => fetch(base + "/chat", {
+  const send = (body) => fetch(base + "/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model, messages: [{ role: "user", content: "Hi" }] }),
+    body: JSON.stringify({ messages: [{ role: "user", content: "Hi" }], ...body }),
   });
-  const local = send("test/local");
+  const local = send({ grounding: "tools" });
   await started;
-  assert.equal((await send("test/local")).status, 429);
+  assert.equal((await send({ grounding: "tools" })).status, 429);
   const beforeCloud = tagHits;
-  const cloud = await send("test/cloud");
+  const cloud = await send({ model: "test/local" });
   assert.equal(cloud.status, 200);
   assert.equal((await cloud.json()).message.content, "Cloud reply");
   assert.equal(tagHits, beforeCloud, "cloud chat does not wait for Ollama model discovery");

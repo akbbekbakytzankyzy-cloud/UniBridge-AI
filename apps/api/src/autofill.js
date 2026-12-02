@@ -1,5 +1,5 @@
 // Suggests profile values from data the owner chose to use. The owner picks the
-// sources and the model (cloud or local). Nothing is saved until the owner applies
+// sources and whether their data may go to the cloud. Nothing is saved until they apply
 // the suggestions they ticked. Filled fields are never overwritten.
 import { Router } from "express";
 import { z } from "zod";

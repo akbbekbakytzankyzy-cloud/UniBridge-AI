@@ -1,10 +1,12 @@
 // Measures how long the chat models take to answer one fixed question.
 // Run on the server, where the real keys live:
-//   set -a; . /opt/unibridge/.env; set +a
-//   node apps/api/scripts/bench-ai.mjs
+//   BENCH_RUNS=1 node --env-file=/opt/unibridge/.env apps/api/scripts/bench-ai.mjs
 // Prints timings only. It never prints the API key or the answer text.
 
 const RUNS = Number(process.env.BENCH_RUNS || 3);
+if (!Number.isInteger(RUNS) || RUNS < 1 || RUNS > 10) {
+  throw new Error("BENCH_RUNS must be an integer from 1 to 10");
+}
 const QUESTION = "Ответь одним коротким предложением: что такое ORCID?";
 const cloudModel = process.env.OPENROUTER_MODEL_ASSISTANT || "anthropic/claude-sonnet-5.5";
 const localModel = process.env.OLLAMA_MODEL_ASSISTANT || "qwen3:4b";

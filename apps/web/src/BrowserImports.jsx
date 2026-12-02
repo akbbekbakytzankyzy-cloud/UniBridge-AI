@@ -113,16 +113,7 @@ function Source({ item, refresh }) {
           onSubmit={(e) => {
             e.preventDefault();
             act(async () => {
-              const status = await api("/ai/status");
-              const preferred =
-                status.defaultProvider === "cloud" ? "cloud" : "local";
-              const model = (
-                status.models?.find((m) => m.provider === preferred) ||
-                status.models?.[0]
-              )?.name;
-              if (!model) throw new Error(t("No AI model configured"));
               const result = await api("/ai/chat", {
-                model,
                 sourceId: item.id,
                 cloudConsent: consent,
                 messages: [{ role: "user", content: question }],
@@ -148,9 +139,9 @@ function Source({ item, refresh }) {
               onChange={(e) => setConsent(e.target.checked)}
               disabled={busy}
             />{" "}
-            {t("Allow sending this snapshot (up to 14,000 characters) and my question to the configured AI provider, including OpenRouter for cloud AI.")}
+            {t("Allow sending this saved snapshot (up to 14,000 characters) and my question to OpenRouter. Without this, the assistant uses the local model on the server.")}
           </label>
-          <button disabled={busy || !consent}>{t("Ask AI about this source")}</button>
+          <button disabled={busy || !question.trim()}>{t("Ask AI about this source")}</button>
           <p>
             {t("Answers use this saved snapshot, not live account data. Accepting a snapshot does not automatically fill your profile.")}
           </p>

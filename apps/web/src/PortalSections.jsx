@@ -644,18 +644,23 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
   const [connection, setConnection] = useState(null);
   const [grounded, setGrounded] = useState(teacher);
   const [cloudConsent, setCloudConsent] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(teacher);
   const [prompt, setPrompt] = useState("");
   const [messages, setMessages] = useState([]);
   const [busy, setBusy] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState("");
   const threadRef = useRef(null);
-  // The server picks the model: cloud whenever it is configured, otherwise
-  // the local model. The person does not choose a model.
+  // The server picks the model. Records stay local until the owner consents
+  // to sending the selected data to OpenRouter.
   const cloud = Boolean(connection?.cloud?.available);
-  const online = cloud || Boolean(connection?.local?.available);
-  const connectionLabel = !online ? t("Not connected") : cloud ? t("Cloud") : t("Local backup");
+  const local = Boolean(connection?.local?.available);
+  const cloudAllowed = cloud && (!grounded || cloudConsent);
+  const online = cloudAllowed || local;
+  const connectionLabel = cloudAllowed
+    ? connection?.cloud?.status === "connected" ? t("Cloud connected") : t("Cloud configured")
+    : local ? t("Local backup") : cloud ? t("Cloud consent needed") : t("Not connected");
+  const connectionVerified = cloudAllowed ? connection?.cloud?.status === "connected" : local;
   const locked = busy || messages.length > 0;
 
   useEffect(() => {
@@ -718,12 +723,12 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
         },
       ]);
       setPrompt("");
-      if (cloud) setConnection((current) => current && ({
+      if (cloudAllowed) setConnection((current) => current && ({
         ...current,
-        cloud: { ...current.cloud, status: "connected" },
+        cloud: { ...current.cloud, status: data.provider === "openrouter" ? "connected" : "configured" },
       }));
     } catch (err) {
-      if (cloud) setConnection((current) => current && ({
+      if (cloudAllowed) setConnection((current) => current && ({
         ...current,
         cloud: { ...current.cloud, status: "configured" },
       }));
@@ -741,7 +746,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
           <p className="assistant-context">{t("Looking at:")} {page ? t(page) : "UniBridgeAI"}</p>
         </div>
         <div className="assistant-controls">
-          <span className={"assistant-status " + (online ? "ok" : "off")} title={connectionLabel}>
+          <span className={"assistant-status " + (connectionVerified ? "ok" : "off")} title={connectionLabel}>
             {connectionLabel}
           </span>
           <button
@@ -815,15 +820,15 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
                 {connection.roles.map((r) => (
                   <li key={r.id}>
                     <strong>{r.title}</strong>
-                    <span>{cloud ? r.cloud || "—" : r.local || "—"}</span>
+                    <span>{cloudAllowed ? r.cloud || "—" : r.local || "—"}</span>
                   </li>
                 ))}
               </ul>
             </details>
           )}
-          {!online && (
+          {connection && !cloud && !local && (
             <p className="assistant-hint">
-              {cloud ? connection?.cloud?.error : connection?.local?.error}
+              {connection?.error || connection?.local?.error}
             </p>
           )}
         </section>
@@ -886,7 +891,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
           type="submit"
           className="send"
           aria-label={t("Send")}
-          disabled={busy || !online || !prompt.trim() || (cloud && grounded && !cloudConsent)}
+          disabled={busy || !online || !prompt.trim()}
         >
           <Icon name="arrow" size={18} />
         </button>

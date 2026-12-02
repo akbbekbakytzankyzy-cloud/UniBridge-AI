@@ -23,7 +23,7 @@ export const TOUR_STEPS = [
   },
   {
     title: "AI assistant",
-    text: "Open the assistant panel, choose Cloud or Local, and select a model before asking a question.",
+    text: "Ask a question. The assistant uses cloud AI when available and switches to a local model if needed.",
     target: ".assistant-fab",
   },
   {

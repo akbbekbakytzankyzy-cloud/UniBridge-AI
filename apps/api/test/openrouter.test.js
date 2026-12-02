@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { aiRouter } from "../src/ai.js";
-test("OpenRouter restricts model, requires records consent, bounds output and hides credentials", async (t) => {
+test("OpenRouter is selected automatically, requires records consent, bounds output and hides credentials", async (t) => {
   let calls = 0,
     failureStatus = 0;
   const app = express();
@@ -58,9 +58,10 @@ test("OpenRouter restricts model, requires records consent, bounds output and hi
         ...body,
       }),
     });
-  assert.equal((await send({ model: "expensive/other" })).status, 400);
-  assert.equal((await send({ grounding: "my_records" })).status, 400);
+  assert.equal((await send({ grounding: "my_records" })).status, 503, "without consent, only the disabled local provider is eligible");
   assert.equal(calls, 0);
+  assert.equal((await send({ model: "expensive/other" })).status, 200, "legacy model field cannot override the server model");
+  assert.equal(calls, 1);
   const response = await send({});
   assert.equal(response.status, 200);
   assert.equal((await response.json()).message.content, "Cloud reply");
@@ -106,7 +107,7 @@ test("imported AI context requires consent and an accepted source belonging to t
   await new Promise(r => server.once("listening",r));
   t.after(() => new Promise(r => server.close(r)));
   const send = consent => fetch(`http://127.0.0.1:${server.address().port}/chat`, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"test/model",sourceId:"10000000-0000-4000-8000-000000000001",cloudConsent:consent,messages:[{role:"user",content:"Summarise"}]})});
-  assert.equal((await send(false)).status,400);
+  assert.equal((await send(false)).status,503, "without consent, the disabled local provider is the only eligible one");
   assert.equal(queries,0);
   assert.equal((await send(true)).status,404);
   assert.equal(calls,0);
@@ -121,7 +122,6 @@ test("local and cloud chat models are offered together and roles report readines
   app.use(express.json());
   app.use((req, res, next) => { req.user = { id: "u", role: "teacher" }; next(); });
   app.use(aiRouter({
-    provider: "ollama",
     apiKey: "k",
     fetcher: async (url, opts) => {
       hits.push(url.href);
@@ -138,7 +138,7 @@ test("local and cloud chat models are offered together and roles report readines
   t.after(() => new Promise((r) => server.close(r)));
   const base = `http://127.0.0.1:${server.address().port}`;
   const status = await (await fetch(base + "/status")).json();
-  assert.equal(status.defaultProvider, "local");
+  assert.equal(status.defaultProvider, "cloud");
   assert.deepEqual(status.models.map((m) => [m.name, m.provider]), [
     ["qwen3:4b", "local"], ["anthropic/claude-sonnet-5.5", "cloud"],
   ]);
@@ -147,20 +147,20 @@ test("local and cloud chat models are offered together and roles report readines
   assert.equal(role("integration").cloud, "anthropic/claude-opus-5.5");
   assert.equal(role("extraction").cloud, "anthropic/claude-haiku-5.5");
   assert.equal(role("autofill").local, "qwen3:4b");
-  assert.equal(role("autofill").cloud, null);
+  assert.equal(role("autofill").cloud, "anthropic/claude-haiku-5.5");
   assert.equal(role("autofill").localReady, true);
   assert.equal(role("embeddings").localReady, true);
   assert.equal(status.local.available, true);
   assert.equal(role("integration").cloudReady, true);
-  const ask = (model) => fetch(base + "/chat", {
+  const ask = (body) => fetch(base + "/chat", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model, messages: [{ role: "user", content: "Hi" }] }),
+    body: JSON.stringify({ messages: [{ role: "user", content: "Hi" }], ...body }),
   }).then((r) => r.json());
-  const local = await ask("qwen3:4b");
+  const local = await ask({ model: "anthropic/claude-sonnet-5.5", grounding: "tools" });
   assert.deepEqual([local.message.content, local.provider], ["local", "ollama"]);
-  const cloud = await ask("anthropic/claude-sonnet-5.5");
+  const cloud = await ask({ model: "qwen3:4b" });
   assert.deepEqual([cloud.message.content, cloud.provider], ["cloud", "openrouter"]);
-  const embeddingOnly = await fetch(base + "/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: "bge-m3:latest", messages: [{ role: "user", content: "Hi" }] }) });
-  assert.equal(embeddingOnly.status, 400, "an embedding model cannot be used for chat");
+  const legacyEmbedding = await ask({ model: "bge-m3:latest" });
+  assert.equal(legacyEmbedding.provider, "openrouter", "a legacy model field cannot select an embedding model for chat");
   assert.ok(hits.some((h) => h.startsWith("https://openrouter.ai/")));
 });

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { roleModels, hasLocalModel } from "./ai-models.js";
 import { HELP, runAssistantWithTools } from "./assistant-tools.js";
 
-// The local model that answers only when the cloud model cannot.
+// Preferred local chat model; use another installed chat model if it is absent.
 const localAssistantModel = process.env.OLLAMA_MODEL_ASSISTANT || "qwen3:4b";
 
 const input = z
@@ -129,8 +129,6 @@ export async function buildRecordsContext(pool, user) {
 
 export function aiRouter({
   fetcher = fetch,
-  // Which option the chat preselects; users can switch per conversation.
-  provider = process.env.AI_PROVIDER || "ollama",
   apiKey = process.env.OPENROUTER_API_KEY || "",
   roles = roleModels(),
   cloudModel = roles.assistant.cloud,
@@ -141,8 +139,6 @@ export function aiRouter({
   pool,
   aiClient = null,
 } = {}) {
-  if (!["ollama", "openrouter"].includes(provider))
-    throw new Error("Unsupported AI provider");
   const url = new URL(baseUrl);
   if (
     url.protocol !== "http:" ||
@@ -176,7 +172,11 @@ export function aiRouter({
   }
   const chatModels = (installed) =>
     installed.filter((model) => !hasLocalModel([model], roles.embeddings?.local));
-  // Local and cloud chat models are offered side by side.
+  const preferredLocalModel = (installed) => {
+    const available = chatModels(installed);
+    return available.find((model) => model.name === localAssistantModel)?.name || available[0]?.name;
+  };
+  // Report available models for diagnostics; the server selects the provider.
   async function models() {
     const local = await localModels().catch(() => null);
     return {
@@ -207,8 +207,8 @@ export function aiRouter({
     }));
     res.json({
       available: list.length > 0,
-      provider,
-      defaultProvider: provider === "openrouter" ? "cloud" : "local",
+      provider: apiKey ? "openrouter" : "ollama",
+      defaultProvider: apiKey ? "cloud" : "local",
       models: list,
       local: {
         available: installedChat.length > 0,
@@ -250,23 +250,32 @@ export function aiRouter({
         return next(e);
       }
       const controller = new AbortController();
-      let timer;
+      let activeTimeoutSignal;
       const disconnected = () => {
         if (!res.writableEnded) controller.abort();
       };
       res.on("close", disconnected);
+      // Each provider gets its own timeout. A cloud timeout must not cancel the
+      // local fallback; the client disconnect still cancels both attempts.
+      const attemptSignal = (useCloud) => {
+        activeTimeoutSignal = AbortSignal.timeout(useCloud ? cloudTimeoutMs : timeoutMs);
+        return AbortSignal.any([controller.signal, activeTimeoutSignal]);
+      };
       let cloud = false;
+      let localModel = localAssistantModel;
       let occupied = null;
+      let fallbackLocalOccupied = false;
       let fallbackMessages = null;
       try {
         // A cloud chat must still work when Ollama is down or taking time to
         // answer /api/tags. Only local models need the Ollama catalogue.
-        // The person does not choose a model: cloud when it is configured.
-        if (!v.model) v.model = apiKey ? cloudModel : localAssistantModel;
-        cloud = Boolean(apiKey && v.model === cloudModel);
+        // A legacy model field is accepted but never selects the provider. Data
+        // from records or an imported source only goes to cloud with consent.
+        const needsConsent = Boolean(v.sourceId || ["tools", "my_records"].includes(v.grounding));
+        cloud = Boolean(apiKey && (!needsConsent || v.cloudConsent === true));
         if (!cloud && !localEnabled)
-          return res.status(400).json({
-            error: "Choose a configured model and refresh the connection.",
+          return res.status(503).json({
+            error: "The local model is not enabled on the server.",
           });
         const local = cloud ? null : await localModels().catch(() => null);
         if (!cloud && !local)
@@ -277,10 +286,8 @@ export function aiRouter({
           return res.status(503).json({
             error: "No local chat model is installed on the server.",
           });
-        if (!cloud && !chatModels(local || []).some((m) => m.name === v.model))
-          return res.status(400).json({
-            error: "Choose a configured model and refresh the connection.",
-          });
+        if (!cloud) localModel = preferredLocalModel(local);
+        v.model = cloud ? cloudModel : localModel;
         if (cloud) {
           if (cloudInFlight >= maxCloudInFlight)
             return res.status(429).json({
@@ -296,49 +303,55 @@ export function aiRouter({
           localBusy = true;
           occupied = "local";
         }
-        timer = setTimeout(() => controller.abort(), cloud ? cloudTimeoutMs : timeoutMs);
-        // Local chat uses the read-only tools; cloud chat keeps the direct path.
+        // Grounded chat uses the read-only tools for either provider.
         if (
           ["tools", "my_records"].includes(v.grounding) &&
           pool &&
           req.user &&
           aiClient
         ) {
-          if (cloud && !v.cloudConsent)
-            return res.status(400).json({
-              error: "Confirm sending your question and the records it needs to OpenRouter before using records.",
-            });
           if (v.grounding === "my_records" && req.user.role !== "teacher")
             return res.status(403).json({
               error: "Answers from records are available to teacher accounts.",
             });
           const question = v.messages.at(-1).content;
           const history = v.messages.slice(0, -1);
+          const runTools = (useCloud) => runAssistantWithTools({
+            ai: aiClient,
+            provider: useCloud ? "cloud" : "local",
+            model: useCloud ? cloudModel : localModel,
+            pool,
+            userId: req.user.id,
+            question,
+            history,
+            signal: attemptSignal(useCloud),
+          });
+          let out;
+          let fallback = false;
           try {
-            const out = await runAssistantWithTools({
-              ai: aiClient,
-              provider: cloud ? "cloud" : "local",
-              model: cloud ? cloudModel : v.model,
-              pool,
-              userId: req.user.id,
-              question,
-              history,
-              signal: controller.signal,
-            });
-            return res.json({
-              message: { role: "assistant", content: out.answer },
-              model: cloud ? cloudModel : v.model,
-              provider: cloud ? "openrouter" : "ollama",
-              truncated: false,
-              grounding: null,
-              toolsUsed: out.tools,
-            });
+            out = await runTools(cloud);
+            if (cloud) cloudVerifiedAt = Date.now();
           } catch (error) {
-            if (controller.signal.aborted) throw error;
-            return res.status(503).json({
-              error: "The local assistant could not answer. Try a shorter question or another model.",
-            });
+            if (!cloud || controller.signal.aborted || !localEnabled) throw error;
+            cloudVerifiedAt = 0;
+            if (localBusy)
+              return res.status(429).json({ error: "The local model is busy. Please try again shortly." });
+            localBusy = true;
+            fallbackLocalOccupied = true;
+            const installed = await localModels().catch(() => null);
+            if (installed) localModel = preferredLocalModel(installed) || localModel;
+            out = await runTools(false);
+            fallback = true;
           }
+          return res.json({
+            message: { role: "assistant", content: out.answer },
+            model: fallback || !cloud ? localModel : cloudModel,
+            provider: fallback || !cloud ? "ollama" : "openrouter",
+            fallback,
+            truncated: false,
+            grounding: null,
+            toolsUsed: out.tools,
+          });
         }
         let records = null;
         let sourceText = null;
@@ -347,12 +360,6 @@ export function aiRouter({
             return res
               .status(400)
               .json({ error: "Choose one context source." });
-          if (cloud && !v.cloudConsent)
-            return res
-              .status(400)
-              .json({
-                error: "Confirm sending the imported text to OpenRouter.",
-              });
           if (!pool)
             return res
               .status(503)
@@ -371,11 +378,6 @@ export function aiRouter({
           });
         }
         if (v.grounding === "my_records") {
-          if (cloud && !v.cloudConsent)
-            return res.status(400).json({
-              error:
-                "Confirm sending your selected profile fields and publications to OpenRouter before using records.",
-            });
           if (req.user?.role !== "teacher" || !pool)
             return res.status(403).json({
               error: "Answers from records are available to teacher accounts.",
@@ -403,7 +405,7 @@ export function aiRouter({
           {
             method: "POST",
             redirect: "error",
-            signal: controller.signal,
+            signal: attemptSignal(cloud),
             headers: {
               "Content-Type": "application/json",
               ...(cloud ? { Authorization: `Bearer ${apiKey}` } : {}),
@@ -477,15 +479,21 @@ export function aiRouter({
         });
       } catch (error) {
         if (cloud) cloudVerifiedAt = 0;
-        if (cloud && !controller.signal.aborted && fallbackMessages && !res.destroyed) {
+        if (cloud && !controller.signal.aborted && localEnabled && fallbackMessages && !res.destroyed) {
+          if (localBusy)
+            return res.status(429).json({ error: "The local model is busy. Please try again shortly." });
+          localBusy = true;
+          fallbackLocalOccupied = true;
           try {
+            const installed = await localModels().catch(() => null);
+            if (installed) localModel = preferredLocalModel(installed) || localModel;
             const local = await fetcher(new URL("/api/chat", url), {
               method: "POST",
               redirect: "error",
-              signal: AbortSignal.timeout(timeoutMs),
+              signal: attemptSignal(false),
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                model: localAssistantModel,
+                model: localModel,
                 stream: false,
                 think: false,
                 messages: fallbackMessages,
@@ -497,7 +505,7 @@ export function aiRouter({
             if (raw?.message?.content?.trim())
               return res.json({
                 message: { role: "assistant", content: raw.message.content },
-                model: localAssistantModel,
+                model: localModel,
                 provider: "ollama",
                 fallback: true,
                 truncated: raw.done_reason === "length",
@@ -508,8 +516,8 @@ export function aiRouter({
           }
         }
         if (!res.destroyed)
-          res.status(controller.signal.aborted ? 504 : 503).json({
-            error: controller.signal.aborted
+          res.status(controller.signal.aborted || activeTimeoutSignal?.aborted ? 504 : 503).json({
+            error: controller.signal.aborted || activeTimeoutSignal?.aborted
               ? `The model timed out after ${Math.round((cloud ? cloudTimeoutMs : timeoutMs) / 1000)} seconds. Try a shorter question.`
               : cloud
                 ? error.cloudStatus === 401 || error.cloudStatus === 403
@@ -522,14 +530,14 @@ export function aiRouter({
                         ? "The selected cloud model is unavailable on OpenRouter. Check the configured model."
                       : "OpenRouter could not complete the request. Check model availability and server connectivity."
                 : error.runnerCrashed
-                  ? "Ollama is running, but the model process stopped. Close memory-heavy applications and retry, or choose qwen3:1.7b."
-                  : "Ollama could not answer. Check that it is running and the model is available.",
+                  ? "Ollama is running, but the model process stopped. Close memory-heavy applications and retry."
+                  : "Ollama could not answer. Check that it is running and the configured model is available.",
           });
       } finally {
-        clearTimeout(timer);
         res.off("close", disconnected);
         if (occupied === "local") localBusy = false;
         if (occupied === "cloud") cloudInFlight--;
+        if (fallbackLocalOccupied) localBusy = false;
       }
     },
   );
