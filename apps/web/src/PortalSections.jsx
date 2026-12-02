@@ -642,7 +642,7 @@ export function StudentProfile({ user }) {
 export function AIWorkspace({ teacher = false, page = "", onClose }) {
   const { t } = useI18n();
   const [connection, setConnection] = useState(null);
-  const [grounded, setGrounded] = useState(teacher);
+  const [grounded, setGrounded] = useState(false);
   const [cloudConsent, setCloudConsent] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(teacher);
   const [prompt, setPrompt] = useState("");
@@ -688,7 +688,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
 
   const suggestions = grounded
     ? [t("How many publications do I have, and from which years?"), t("Which of my publications are not verified yet?")]
-    : [t("What can I do in UniBridgeAI?"), t("What should I update in my profile?")];
+    : [t("What can I do in UniBridgeAI?"), t("How do I add a publication?")];
 
   async function send(e) {
     e?.preventDefault();
@@ -780,10 +780,18 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
                 type="checkbox"
                 checked={grounded}
                 disabled={locked}
-                onChange={(e) => setGrounded(e.target.checked)}
+                onChange={(e) => {
+                  setGrounded(e.target.checked);
+                  if (!e.target.checked) setCloudConsent(false);
+                }}
               />
               {t("Use my profile and publications")}
             </label>
+          )}
+          {teacher && (
+            <p className="assistant-hint">
+              {t("General questions do not access your records. Turn this on for questions about your profile or publications.")}
+            </p>
           )}
           {cloud && grounded && (
             <label className="check">

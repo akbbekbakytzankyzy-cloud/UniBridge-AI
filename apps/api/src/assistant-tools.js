@@ -112,6 +112,7 @@ export async function runAssistantWithTools({ ai, provider = "local", model, poo
   const runner = toolRunner(pool, userId);
   const catalogue = TOOL_SPECS.map((t) => `- ${t.name}: ${t.description} Args: ${JSON.stringify(t.parameters.properties || {})}`).join("\n");
   const transcript = [];
+  const seenCalls = new Set();
   const answerSchema = {
     type: "object",
     additionalProperties: false,
@@ -122,6 +123,32 @@ export async function runAssistantWithTools({ ai, provider = "local", model, poo
       answer: { type: ["string", "null"] },
     },
   };
+  async function finishFromToolResults() {
+    const out = await ai.json({
+      provider,
+      model,
+      system: TOOLS_SYSTEM + " The tools have already run. Give a final answer from their results; do not request another tool.",
+      user: [
+        history.length && `CONVERSATION:\n${history.map((m) => `${m.role}: ${m.content}`).join("\n")}`,
+        `QUESTION: ${question}`,
+        `TOOL RESULTS:\n${transcript.map((t) => `${t.tool} -> ${t.result}`).join("\n")}`,
+        "Answer from these results only. If they do not contain the answer, say so. Reply with JSON containing only answer.",
+      ].filter(Boolean).join("\n\n"),
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["answer"],
+        properties: { answer: { type: "string" } },
+      },
+      maxTokens: provider === "cloud" ? 1024 : 350,
+      contextTokens: 4096,
+      signal,
+    });
+    signal?.throwIfAborted();
+    if (typeof out.answer !== "string" || !out.answer.trim())
+      throw new Error("The assistant could not formulate an answer from the tool results.");
+    return { answer: out.answer, tools: transcript.map((t) => t.tool) };
+  }
   for (let step = 0; step < maxSteps; step++) {
     signal?.throwIfAborted();
     const context = history.map((m) => `${m.role}: ${m.content}`).join("\n");
@@ -148,14 +175,21 @@ export async function runAssistantWithTools({ ai, provider = "local", model, poo
     if (out.tool) {
       if (!TOOL_SPECS.some((tool) => tool.name === out.tool))
         throw new Error("The assistant selected an unavailable tool");
+      const call = JSON.stringify([out.tool, out.args || {}]);
+      if (seenCalls.has(call)) return finishFromToolResults();
+      seenCalls.add(call);
       const result = await runner.run(out.tool, out.args || {});
       signal?.throwIfAborted();
       transcript.push({ tool: out.tool, result: clip(String(result)) });
+      // App help is a self-contained read-only lookup. A second unrestricted
+      // tool choice made small local models loop on app_help indefinitely.
+      if (out.tool === "app_help") return finishFromToolResults();
       continue;
     }
     if (typeof out.answer === "string" && out.answer.trim())
       return { answer: out.answer, tools: transcript.map((t) => t.tool) };
     throw new Error("The assistant returned neither an answer nor a tool call");
   }
+  if (transcript.length) return finishFromToolResults();
   throw new Error("The assistant needed too many steps. Ask a narrower question.");
 }

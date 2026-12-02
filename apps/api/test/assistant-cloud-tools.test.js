@@ -31,3 +31,22 @@ test("the default tool loop stays local with the small token budget", async () =
   assert.equal(calls[0].provider, "local");
   assert.equal(calls[0].maxTokens, 350);
 });
+
+test("a local model that repeatedly requests app help produces a final answer", async () => {
+  const calls = [];
+  const ai = {
+    json: async (args) => {
+      calls.push(args);
+      if (calls.length === 1)
+        return { tool: "app_help", args: { topic: "ai" }, answer: null };
+      assert.deepEqual(args.schema.required, ["answer"]);
+      return { answer: "UniBridgeAI helps with academic profiles and publications." };
+    },
+  };
+  const out = await runAssistantWithTools({
+    ai, model: "qwen3:4b", pool: null, userId: "u1", question: "What is UniBridgeAI?",
+  });
+  assert.match(out.answer, /academic profiles/);
+  assert.deepEqual(out.tools, ["app_help"]);
+  assert.equal(calls.length, 2);
+});
