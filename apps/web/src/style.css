@@ -6386,6 +6386,10 @@ a:focus-visible {
   letter-spacing: -0.02em;
   font-weight: 700;
 }
+:root:not([data-theme="dark"]) .login .intro h1 {
+  color: #ffffff;
+  -webkit-text-fill-color: #ffffff;
+}
 :root:not([data-theme="dark"]) .panel,
 :root:not([data-theme="dark"]) article.panel,
 :root:not([data-theme="dark"]) .stat-card,
