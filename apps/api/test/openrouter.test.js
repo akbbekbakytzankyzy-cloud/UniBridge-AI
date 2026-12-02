@@ -24,7 +24,7 @@ test("OpenRouter restricts model, requires records consent, bounds output and hi
         assert.equal(opts.headers.Authorization, "Bearer test-secret");
         assert.equal(opts.redirect, "error");
         const body = JSON.parse(opts.body);
-        assert.equal(body.max_tokens, 1024);
+        assert.equal(body.max_tokens, 2048);
         assert.equal(body.model, "anthropic/claude-haiku-5.5");
         assert.equal(body.provider.data_collection, "deny");
         assert.equal(body.temperature, undefined);

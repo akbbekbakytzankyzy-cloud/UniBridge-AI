@@ -481,7 +481,7 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
                 <p>{t("Announcements and academic deadlines will appear when published in UniBridgeAI.")}</p>
                 <button
                   className="text-button"
-                  onClick={() => navigate("University links")}
+                  onClick={() => navigate("Link attachment")}
                 >
                   {t("Open university services")} <Icon name="arrow" size={15} />
                 </button>
@@ -534,7 +534,7 @@ function UniversityLinks() {
   return (
     <>
       <PageHeading
-        title={t("University links")}
+        title={t("Link attachment")}
         description={t("Official AITU services, clearly separated from your UniBridgeAI workspace.")}
       />
       <div className="cards">
@@ -744,7 +744,7 @@ export default function PortalApp() {
       title: "CAMPUS",
       items: [
         ["Services & requests", "services"],
-        ["University links", "link"],
+        ["Link attachment", "link"],
       ],
     },
     {
@@ -1032,7 +1032,7 @@ export default function PortalApp() {
           {page === "Timetable" && <Timetable user={user} />}
           {page === "Academic records" && <AcademicRecords user={user} />}
           {page === "Services & requests" && <ServiceRequests />}
-          {page === "University links" && <UniversityLinks />}
+          {page === "Link attachment" && <UniversityLinks />}
           {page === "Autofill history" && teacher && <AutofillHistory />}
           {page === "Task lists" && (
             <TaskListsPage listId={taskListId} navigate={navigate} />

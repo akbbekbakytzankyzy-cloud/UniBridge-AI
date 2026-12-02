@@ -32,7 +32,7 @@ export const TOOL_SPECS = [
   },
 ];
 
-const HELP = {
+export const HELP = {
   profile: "My profile: enter your name, department, position and identifiers. Empty fields can be filled from confirmed data with 'Suggest values'.",
   publications: "Publications: import ORCID and OpenAlex works, or add one manually. Imported records start as unverified.",
   imports: "University accounts: keep your DU/LMS/MyDU login notes and import pages you open yourself in the desktop app. Accepted pages can be read into draft records.",
@@ -108,7 +108,7 @@ export const TOOLS_SYSTEM =
 // Runs the model with tools for up to `maxSteps` rounds. The model answers in
 // JSON: either {"tool": name, "args": {...}} or {"answer": text}. Any other
 // output ends the loop with an error instead of being guessed at.
-export async function runAssistantWithTools({ ai, model, pool, userId, question, history = [], maxSteps = 4, signal }) {
+export async function runAssistantWithTools({ ai, provider = "local", model, pool, userId, question, history = [], maxSteps = 4, signal }) {
   const runner = toolRunner(pool, userId);
   const catalogue = TOOL_SPECS.map((t) => `- ${t.name}: ${t.description} Args: ${JSON.stringify(t.parameters.properties || {})}`).join("\n");
   const transcript = [];
@@ -133,12 +133,12 @@ export async function runAssistantWithTools({ ai, model, pool, userId, question,
       "Reply with JSON: to call a tool set tool and args and answer to null; to answer set answer and tool to null.",
     ].filter(Boolean).join("\n\n");
     const out = await ai.json({
-      provider: "local",
+      provider,
       model,
       system: TOOLS_SYSTEM,
       user,
       schema: answerSchema,
-      maxTokens: 350,
+      maxTokens: provider === "cloud" ? 1024 : 350,
       contextTokens: 4096,
       signal,
     });

@@ -690,9 +690,9 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
             names[0]?.name ||
             "",
       );
-      // Cloud is offered first: prefer it whenever it is configured.
-      if (!messages.length)
-        setMode(data.cloud?.available ? "cloud" : "local");
+      // Cloud is offered first whenever it is configured, also for a chat
+      // that already has messages: the local CPU model on the server is slow.
+      setMode(data.cloud?.available ? "cloud" : "local");
     } catch (e) {
       setError(e.message);
     }
@@ -721,13 +721,9 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
         model: activeModel,
         messages: context,
         // Local chat queries only the specific records needed for this question.
-        grounding: cloud
-          ? grounded
-            ? "my_records"
-            : "none"
-          : grounded
-            ? "tools"
-            : "none",
+        // Both providers use the record tools: the model asks only for the
+        // records a question needs, instead of receiving the whole profile.
+        grounding: grounded ? "tools" : "none",
         cloudConsent,
         context: page || undefined,
       });
