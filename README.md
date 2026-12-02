@@ -62,7 +62,14 @@ Tests create disposable embedded PostgreSQL databases with pgvector. They exerci
 
 The desktop app bundles the local server, embedded database and web UI; installers and signed updates are published by `.github/workflows/release.yml` when a `v*` tag is pushed. See `docs/DESKTOP.md`. A shared server deployment still serves `/api` and the UI on one HTTPS origin with APP_ORIGIN and NODE_ENV=production.
 
-The current VPS is ON1X Cloud at <https://201.24.201.50/>. The previous PS Cloud test VPS is retired from the active endpoint. See [`docs/SERVER_DEPLOYMENT_STATUS.md`](docs/SERVER_DEPLOYMENT_STATUS.md) for the server comparison, migration notes, and current verification status.
+The shared deployment runs on the ON1X Cloud VPS:
+
+- Website: <https://201.24.201.50/>; API health: <https://201.24.201.50/api/health>.
+- Administration: SSH as `root` with an authorized private key. Access must be granted to each administrator separately; no credentials are stored in Git.
+- Services: Nginx serves the web build and proxies `/api/` to the local Node.js API. PostgreSQL 17 with pgvector runs in Docker on loopback; Ollama runs on the VPS for local AI.
+- Deployment: pushing code runs CI, but does not deploy the VPS. Version tags trigger the desktop installer workflow. Server secrets are kept in `/etc/unibridge/unibridge.env`.
+
+The former PS Cloud test deployment was removed from its provider dashboard on 2 December 2026. Current web and desktop source does not call it. See [`docs/SERVER_DEPLOYMENT_STATUS.md`](docs/SERVER_DEPLOYMENT_STATUS.md) for migration details and verification.
 
 ## Documentation
 
