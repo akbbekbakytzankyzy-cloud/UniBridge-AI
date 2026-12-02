@@ -24,8 +24,8 @@ export function createAIClient({
     });
     if (!r.ok) throw new AIUnavailableError("Ollama unavailable");
     const data = await r.json();
-    return (data.models || [])
-      .filter((m) => !m.remote_model && !m.remote_host && !m.name.includes(":cloud"))
+    return (Array.isArray(data?.models) ? data.models : [])
+      .filter((m) => typeof m?.name === "string" && !m.remote_model && !m.remote_host && !m.name.includes(":cloud"))
       .map((m) => ({ name: m.name, size: m.size }));
   }
 
@@ -38,6 +38,7 @@ export function createAIClient({
     schema,
     maxTokens = 2048,
     contextTokens = 8192,
+    signal,
   }) {
     const messages = [
       { role: "system", content: system },
@@ -49,7 +50,7 @@ export function createAIClient({
       const r = await fetcher(OPENROUTER, {
         method: "POST",
         redirect: "error",
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({
           model,
@@ -70,7 +71,7 @@ export function createAIClient({
       const r = await fetcher(new URL("/api/chat", local), {
         method: "POST",
         redirect: "error",
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           model,

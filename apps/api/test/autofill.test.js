@@ -48,18 +48,46 @@ test("autofill suggests only empty, confirmed-sourced values and never overwrite
   // Only empty fields with values present in the confirmed data survive.
   assert.deepEqual(s.body.suggestions.map((x) => x.field), ["degree_field"]);
   assert.equal(s.body.dropped, 2);
+  const { rows: lookups } = await db.query("SELECT source,model,result_count,status FROM autofill_events WHERE owner_id=$1 AND action='lookup'", [uid]);
+  assert.deepEqual(lookups.map(({ source, model, result_count, status }) => ({ source, model, result_count, status })), [
+    { source: "Ollama", model: "qwen3:4b", result_count: 1, status: "ok" },
+  ]);
 
   // Applying needs the current revision and never overwrites a filled field.
-  assert.equal((await call("/autofill/profile/apply", { revision: 99, values: { degree_field: "Computing" } })).status, 409);
-  const ok = await call("/autofill/profile/apply", { revision: 1, values: { degree_field: "Computing", name_cyrillic: "Changed Name" } });
+  const request = { values: { degree_field: "Computing", department: "Changed Department" }, provider: "local", model: "qwen3:4b" };
+  assert.equal((await call("/autofill/profile/apply", { ...request, revision: 99 })).status, 409);
+  assert.equal((await call("/autofill/profile/apply", { ...request, revision: 1, values: { name_cyrillic: "Changed Name" } })).status, 400);
+  const ok = await call("/autofill/profile/apply", { ...request, revision: 1 });
   assert.equal(ok.status, 200);
+  assert.deepEqual(ok.body.applied, ["degree_field"]);
+  assert.equal(ok.body.details.degree_field, "Computing");
   const { rows: [row] } = await db.query("SELECT details FROM faculty_profiles WHERE user_id=$1", [uid]);
   assert.equal(row.details.degree_field, "Computing");
-  assert.equal(row.details.name_cyrillic, profile.name_cyrillic);
-  assert.equal(row.details.name_cyrillic === "Changed Name", false);
+  assert.equal(row.details.department, profile.department);
+  const { rows: applied } = await db.query("SELECT source,model,field,value FROM autofill_events WHERE owner_id=$1 AND action='apply'", [uid]);
+  assert.deepEqual(applied.map(({ source, model, field, value }) => ({ source, model, field, value })), [
+    { source: "Ollama", model: "qwen3:4b", field: "degree_field", value: "Computing" },
+  ]);
+  assert.equal((await call("/autofill/profile/apply", { ...request, revision: 1 })).status, 409);
+  const noChange = await call("/autofill/profile/apply", { ...request, revision: ok.body.revision });
+  assert.equal(noChange.status, 200);
+  assert.deepEqual(noChange.body.applied, []);
+  assert.equal(noChange.body.revision, ok.body.revision);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM autofill_events WHERE owner_id=$1 AND action='apply'", [uid])).rows[0].n, 1);
+  // Older desktop builds omit model metadata; keep them working and avoid a
+  // misleading OpenRouter/Ollama attribution in the journal.
+  const legacy = await call("/autofill/profile/apply", { revision: ok.body.revision, values: { academic_title: "Professor" } });
+  assert.equal(legacy.status, 200);
+  assert.deepEqual(legacy.body.applied, ["academic_title"]);
+  const { rows: [legacyEvent] } = await db.query("SELECT source,model FROM autofill_events WHERE owner_id=$1 AND field='academic_title'", [uid]);
+  assert.equal(legacyEvent.source, "AI autofill");
+  assert.equal(legacyEvent.model, "");
 
   // With the local model down, the answer is an honest error, not a guess.
   reply = "fail";
   const down = await call("/autofill/profile/suggest");
   assert.equal(down.status, 503);
+  const { rows: failed } = await db.query("SELECT source,model,status FROM autofill_events WHERE owner_id=$1 AND action='lookup' AND status='failed'", [uid]);
+  assert.equal(failed.length, 1);
+  assert.equal(failed[0].source, "Ollama");
 });

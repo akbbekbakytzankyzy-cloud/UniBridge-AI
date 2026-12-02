@@ -1,10 +1,12 @@
 import { Router } from "express";
 import { z } from "zod";
 
-// Journal of autofill activity for one teacher. The browser records each
-// lookup, applied value and import; this module only stores and lists them.
-// It is mounted next to the autofill routes and does not change them.
+// Journal of autofill activity for one teacher. Legacy browser lookups and
+// imports can still be posted here. AI lookups and applied profile values are
+// recorded by the autofill router itself, so a lost browser request cannot
+// leave those actions missing from the journal.
 
+// AI-owned sources are intentionally absent from this client-writable list.
 const SOURCES = ["Crossref", "OpenAlex", "Web search (Brave) + AI", "Manual"];
 const clip = (value, max) => String(value ?? "").trim().slice(0, max);
 
@@ -19,7 +21,7 @@ export function autofillHistoryRouter({ pool }) {
 
   router.get("/history", async (req, res) => {
     const { rows } = await pool.query(
-      `SELECT id,created_at,action,source,input_type,input_value,field,value,format,response_bytes,result_count,source_url,status
+      `SELECT id,created_at,action,source,model,input_type,input_value,field,value,format,response_bytes,result_count,source_url,status
        FROM autofill_events WHERE owner_id=$1 ORDER BY created_at DESC LIMIT 500`,
       [req.user.id],
     );

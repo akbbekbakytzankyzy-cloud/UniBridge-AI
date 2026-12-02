@@ -12,6 +12,7 @@ const catalog = [
   { id: "vendor/big-expensive", name: "Big", context_length: 400000, pricing: { prompt: "0.00001", completion: "0.00003" }, supported_parameters: ["response_format"], architecture: { output_modalities: ["text"] } },
   { id: "vendor/image-only", name: "Image", context_length: 10000, pricing: { prompt: "0.000001", completion: "0.000001" }, architecture: { output_modalities: ["image"] } },
   { id: "vendor/no-price", name: "No price", context_length: 10000 },
+  { id: "vendor/broken-price", name: "Broken price", context_length: 10000, pricing: { prompt: "NaN", completion: "-1" } },
 ];
 
 test("model picking follows the task rules and skips unsuitable models", () => {
@@ -23,6 +24,7 @@ test("model picking follows the task rules and skips unsuitable models", () => {
   assert.match(pickModel("json", catalog).reason, /cheapest model that supports JSON output/);
   assert.equal(pickModel("json", []), null, "no models and no default: nothing is chosen");
   assert.equal(pickModel("json", [], "vendor/fallback").id, "vendor/fallback");
+  assert.deepEqual(usableModels([null, {}, { id: "x", context_length: 20000, pricing: { prompt: "0", completion: "0" } }]).map((m) => m.id), ["x"]);
 });
 
 test("cloud AI: consent first, catalogue summary and a routed answer", async (t) => {
@@ -65,4 +67,39 @@ test("cloud AI: consent first, catalogue summary and a routed answer", async (t)
   const sent = JSON.parse(calls.find((c) => c.url.includes("chat/completions")).init.body);
   assert.equal(sent.model, "vendor/cheap-small");
   assert.equal(sent.max_tokens, 1024);
+});
+
+test("cloud AI falls back when the catalogue is unavailable and reports provider failures safely", async (t) => {
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = { id: "u" }; next(); });
+  let providerStatus = 200;
+  app.use("/api/cloud-ai", cloudAiRouter({
+    pool: { query: async () => ({ rows: [{ granted: true }] }) },
+    apiKey: "test-secret",
+    fallbackModel: "vendor/fallback",
+    fetcher: async (url) => String(url).endsWith("/models")
+      ? new Response("{}", { status: 503 })
+      : providerStatus === 200
+        ? Response.json({ choices: [{ message: { content: "Fallback works" } }] })
+        : Response.json({ error: { message: "test-secret" } }, { status: providerStatus }),
+  }));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const ask = () => fetch(`http://127.0.0.1:${server.address().port}/api/cloud-ai/ask`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: "Hi" }),
+  });
+  const ok = await (await ask()).json();
+  assert.equal(ok.answer, "Fallback works");
+  assert.equal(ok.model, "vendor/fallback");
+  providerStatus = 402;
+  const limited = await ask();
+  assert.equal(limited.status, 502);
+  assert.match((await limited.text()), /credits/);
+  providerStatus = 429;
+  const throttled = await ask();
+  assert.equal(throttled.status, 429);
+  assert.ok(!(await throttled.text()).includes("test-secret"));
 });

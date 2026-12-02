@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { Icon } from "./icons.jsx";
 import { Skeleton, useNoticeToast } from "./ui.jsx";
+import { useI18n } from "./i18n.jsx";
 import {
   GradeEditor,
   TimetableEditor,
@@ -639,6 +640,7 @@ export function StudentProfile({ user }) {
 // The assistant side panel. It knows the page the user is on and sends that
 // label with each question. Cloud is offered first, local second.
 export function AIWorkspace({ teacher = false, page = "", onClose }) {
+  const { t } = useI18n();
   const [connection, setConnection] = useState(null);
   const [mode, setMode] = useState("local");
   const [model, setModel] = useState("");
@@ -648,7 +650,9 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
   const [prompt, setPrompt] = useState("");
   const [messages, setMessages] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState("");
+  const threadRef = useRef(null);
   const cloud = mode === "cloud";
   const locals = (connection?.models || []).filter((m) => m.provider === "local");
   const activeModel = cloud
@@ -657,13 +661,27 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
       : ""
     : model;
   const online = cloud ? connection?.cloud?.available : connection?.local?.available;
+  const connectionLabel = online
+    ? cloud && connection?.cloud?.status !== "connected" ? t("Configured") : t("Connected")
+    : t("Not connected");
   const locked = busy || messages.length > 0;
+
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setInterval(() => setElapsed((seconds) => seconds + 1), 1000);
+    return () => clearInterval(timer);
+  }, [busy]);
+  useEffect(() => {
+    if (threadRef.current)
+      threadRef.current.scrollTop = threadRef.current.scrollHeight;
+  }, [messages, busy]);
 
   const refresh = async () => {
     try {
       const data = await api("/ai/status");
       setConnection(data);
-      const names = data.models.filter((m) => m.provider === "local");
+      setError("");
+      const names = (data.models || []).filter((m) => m.provider === "local");
       setModel((current) =>
         names.some((m) => m.name === current)
           ? current
@@ -684,8 +702,8 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
   }, []);
 
   const suggestions = grounded
-    ? ["How many publications do I have, and from which years?", "Which of my publications are not verified yet?"]
-    : ["What can I do in UniBridgeAI?", "What should I update in my profile?"];
+    ? [t("How many publications do I have, and from which years?"), t("Which of my publications are not verified yet?")]
+    : [t("What can I do in UniBridgeAI?"), t("What should I update in my profile?")];
 
   async function send(e) {
     e?.preventDefault();
@@ -696,6 +714,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
       { role: "user", content: question },
     ];
     setBusy(true);
+    setElapsed(0);
     setError("");
     try {
       const data = await api("/ai/chat", {
@@ -723,7 +742,15 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
         },
       ]);
       setPrompt("");
+      if (cloud) setConnection((current) => current && ({
+        ...current,
+        cloud: { ...current.cloud, status: "connected" },
+      }));
     } catch (err) {
+      if (cloud) setConnection((current) => current && ({
+        ...current,
+        cloud: { ...current.cloud, status: "configured" },
+      }));
       setError(err.message);
     } finally {
       setBusy(false);
@@ -734,17 +761,17 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
     <div className="assistant">
       <header className="assistant-head">
         <div>
-          <h2>AI assistant</h2>
-          <p className="assistant-context">Looking at: {page || "UniBridgeAI"}</p>
+          <h2>{t("AI assistant")}</h2>
+          <p className="assistant-context">{t("Looking at:")} {page ? t(page) : "UniBridgeAI"}</p>
         </div>
         <div className="assistant-controls">
-          <div className="seg" role="group" aria-label="Where the assistant runs">
+          <div className="seg" role="group" aria-label={t("Where the assistant runs")}>
             <button
               type="button"
               className={cloud ? "on" : ""}
               aria-pressed={cloud}
               disabled={locked || !connection?.cloud?.available}
-              title={connection?.cloud?.available ? "Claude in the cloud" : connection?.cloud?.error}
+              title={connection?.cloud?.error}
               onClick={() => {
                 setMode("cloud");
                 // Cloud starts without private profile data. If the user opts
@@ -754,7 +781,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
                 if (teacher) setSettingsOpen(true);
               }}
             >
-              Cloud
+              {t("Cloud")}
             </button>
             <button
               type="button"
@@ -763,37 +790,37 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
               disabled={locked}
               onClick={() => setMode("local")}
             >
-              Local
+              {t("Local")}
             </button>
           </div>
           {!cloud && (
             <select
               className="assistant-model"
-              aria-label="Local model"
+              aria-label={t("Local model")}
               value={model}
               disabled={locked}
               onChange={(e) => setModel(e.target.value)}
             >
-              {!model && <option value="">No local model</option>}
+              {!model && <option value="">{t("No local model")}</option>}
               {locals.map((m) => (
                 <option key={m.name}>{m.name}</option>
               ))}
             </select>
           )}
-          <span className={"assistant-status " + (online ? "ok" : "off")} title={online ? "Connected" : "Not connected"}>
-            {online ? "Connected" : "Not connected"}
+          <span className={"assistant-status " + (online ? "ok" : "off")} title={connectionLabel}>
+            {connectionLabel}
           </span>
           <button
             type="button"
             className="icon-btn"
-            aria-label="Settings"
+            aria-label={t("Settings")}
             aria-expanded={settingsOpen}
             onClick={() => setSettingsOpen((v) => !v)}
           >
             <Icon name="help" size={18} />
           </button>
           {onClose && (
-            <button type="button" className="icon-btn" aria-label="Close assistant" onClick={onClose}>
+            <button type="button" className="icon-btn" aria-label={t("Close assistant")} onClick={onClose}>
               ×
             </button>
           )}
@@ -801,7 +828,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
       </header>
 
       {settingsOpen && (
-        <section className="assistant-settings" aria-label="Assistant settings">
+        <section className="assistant-settings" aria-label={t("Assistant settings")}>
           {teacher && (
             <label className="check">
               <input
@@ -810,7 +837,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
                 disabled={locked}
                 onChange={(e) => setGrounded(e.target.checked)}
               />
-              Use my profile and publications
+              {t("Use my profile and publications")}
             </label>
           )}
           {cloud && grounded && (
@@ -821,12 +848,12 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
                 disabled={locked}
                 onChange={(e) => setCloudConsent(e.target.checked)}
               />
-              Allow sending my selected data to OpenRouter for this chat
+              {t("Allow sending my selected data to OpenRouter for this chat")}
             </label>
           )}
           <div className="assistant-settings-actions">
             <button type="button" className="ghost" onClick={refresh} disabled={busy}>
-              Refresh status
+              {t("Refresh status")}
             </button>
             <button
               type="button"
@@ -838,12 +865,12 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
                 setError("");
               }}
             >
-              New conversation
+              {t("New conversation")}
             </button>
           </div>
           {connection?.roles && (
             <details className="assistant-roles">
-              <summary>Models by task</summary>
+              <summary>{t("Models by task")}</summary>
               <ul>
                 {connection.roles.map((r) => (
                   <li key={r.id}>
@@ -862,10 +889,10 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
         </section>
       )}
 
-      <div className="assistant-thread" role="log" aria-label="Conversation" aria-live="polite">
+      <div ref={threadRef} className="assistant-thread" role="log" aria-label={t("Conversation")} aria-live="polite">
         {!messages.length && (
           <div className="assistant-empty">
-            <p>How can I help?</p>
+            <p>{t("How can I help?")}</p>
             <div className="assistant-suggestions">
               {suggestions.map((text) => (
                 <button key={text} type="button" onClick={() => setPrompt(text)} disabled={busy}>
@@ -880,16 +907,16 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
             <div className="bubble-text">{m.content}</div>
             {(m.toolsUsed?.length > 0 || m.grounding || m.truncated) && (
               <small className="bubble-meta">
-                {m.toolsUsed?.length > 0 && <>Looked up: {m.toolsUsed.join(", ")}. </>}
+                {m.toolsUsed?.length > 0 && <>{t("Looked up:")} {m.toolsUsed.join(", ")}. </>}
                 {m.grounding && (
-                  <>Used {m.grounding.included} of {m.grounding.publications} publications. </>
+                  <>{t("Used")} {m.grounding.included} {t("of")} {m.grounding.publications} {t("publications.")} </>
                 )}
-                {m.truncated && <>Reply was cut short.</>}
+                {m.truncated && <>{t("Reply was cut short.")}</>}
               </small>
             )}
           </div>
         ))}
-        {busy && <div className="bubble assistant typing">Thinking…</div>}
+        {busy && <div className="bubble assistant typing">{elapsed > 8 ? `${t("Still working…")} ${elapsed}s` : t("Thinking…")}</div>}
       </div>
 
       {error && (
@@ -900,12 +927,12 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
 
       <form className="composer" onSubmit={send}>
         <textarea
-          aria-label="Your message"
+          aria-label={t("Your message")}
           value={prompt}
           disabled={busy}
           maxLength={4000}
           rows={1}
-          placeholder="Write a message"
+          placeholder={t("Write a message")}
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
@@ -917,7 +944,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
         <button
           type="submit"
           className="send"
-          aria-label="Send"
+          aria-label={t("Send")}
           disabled={busy || !activeModel || !prompt.trim() || (cloud && grounded && !cloudConsent)}
         >
           <Icon name="arrow" size={18} />

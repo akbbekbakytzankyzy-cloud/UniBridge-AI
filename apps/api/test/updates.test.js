@@ -14,15 +14,22 @@ const orcidResponse = {
     { "work-summary": [{ "put-code": 1, title: { title: { value: "Already listed" } }, "publication-date": { year: { value: "2024" } }, "external-ids": { "external-id": [{ "external-id-type": "doi", "external-id-value": "10.1000/known" }] } }] },
     { "work-summary": [{ "put-code": 2, title: { title: { value: "A new preprint" } }, "publication-date": { year: { value: "2026" } }, "external-ids": { "external-id": [{ "external-id-type": "doi", "external-id-value": "10.1000/NEW" }] }, "journal-title": { value: "Preprints" } }] },
     { "work-summary": [{ "put-code": 3, title: { title: { value: "" } } }] },
+    { "work-summary": [{ "put-code": 4, title: { title: { value: "A new preprint" } }, "external-ids": { "external-id": [{ "external-id-type": "DOI", "external-id-value": "https://doi.org/10.1000/NEW" }] } }] },
   ],
 };
 
 test("ORCID works mapping skips untitled items and normalises DOIs", () => {
   const works = orcidWorks(orcidResponse);
-  assert.equal(works.length, 2);
+  assert.equal(works.length, 3);
   assert.equal(works[1].doi, "10.1000/new");
+  assert.equal(works[2].doi, "10.1000/new");
   assert.equal(works[1].venue, "Preprints");
   assert.equal(works[1].year, 2026);
+  assert.deepEqual(orcidWorks({ group: {} }), []);
+  assert.equal(orcidWorks({ group: [{ "work-summary": [
+    { title: { title: { value: "Same work" } } },
+    { title: { title: { value: "Same work" } }, "external-ids": { "external-id": [{ "external-id-type": "doi", "external-id-value": "10.1000/full" }] } },
+  ] }] })[0].doi, "10.1000/full", "a later summary can supply the DOI");
 });
 
 test("ORCID updates need consent, show only new works, and add them", async (t) => {
@@ -67,10 +74,20 @@ test("ORCID updates need consent, show only new works, and add them", async (t) 
   const body = { title: "A new preprint", year: 2026, doi: "10.1000/new", venue: "Preprints" };
   assert.equal((await fetch(base + "/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).status, 201);
   assert.equal((await fetch(base + "/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).status, 409);
+  assert.equal((await fetch(base + "/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, doi: null }) })).status, 409, "same title cannot be added twice without a DOI");
   assert.equal((await (await fetch(base)).json()).new_works.length, 0);
 
   // Upstream failure is reported without exposing details
   await db.query("DELETE FROM publications WHERE owner_id=$1 AND doi='10.1000/new'", [user]);
   upstreamStatus = 500;
   assert.equal((await (await fetch(base)).json()).status, "unavailable");
+  upstreamStatus = 200;
+  const malformed = updatesRouter({ pool: db, fetcher: async () => json({ wrong: [] }) });
+  const malformedApp = express();
+  malformedApp.use((req, res, next) => { req.user = { id: user }; next(); });
+  malformedApp.use("/", malformed);
+  const malformedServer = malformedApp.listen(0, "127.0.0.1");
+  await new Promise((resolve) => malformedServer.once("listening", resolve));
+  t.after(() => new Promise((resolve) => malformedServer.close(resolve)));
+  assert.equal((await (await fetch(`http://127.0.0.1:${malformedServer.address().port}/`)).json()).status, "unavailable");
 });

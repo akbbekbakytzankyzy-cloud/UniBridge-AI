@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { api } from "./api.js";
 import { Icon } from "./icons.jsx";
 import { useToast } from "./ui.jsx";
+import { useI18n } from "./i18n.jsx";
 
 // Everything here runs only after the user allows it. Access can be changed at any time.
 export const ACCESS_LABELS = {
@@ -31,23 +32,42 @@ const todayIso = () => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
 
-function useAccess() {
+// Send the browser's exact local day boundaries. Filtering by UTC calendar
+// date would place messages received after local midnight on the wrong day.
+const dayBounds = (date) => {
+  const [year, month, day] = date.split("-").map(Number);
+  return {
+    day_start: new Date(year, month - 1, day).toISOString(),
+    day_end: new Date(year, month - 1, day + 1).toISOString(),
+  };
+};
+
+function useAccess(enabled) {
   const [scopes, setScopes] = useState(null);
-  const reload = () =>
-    api("/tasks/access")
+  const [error, setError] = useState("");
+  const reload = () => {
+    setError("");
+    return api("/tasks/access")
       .then((d) => setScopes(d.scopes))
-      .catch(() => setScopes([]));
+      .catch((e) => {
+        setScopes(null);
+        setError(e.message);
+      });
+  };
   useEffect(() => {
-    reload();
-  }, []);
+    if (enabled) reload();
+    // Reload when this dialog opens, not while it is hidden.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled]);
   const granted = useMemo(() => new Set((scopes || []).filter((s) => s.granted).map((s) => s.scope)), [scopes]);
-  return { scopes, granted, reload };
+  return { scopes, granted, reload, error };
 }
 
 export function DataAccessDialog({ open, onClose, onChanged }) {
-  const { scopes, granted, reload } = useAccess();
+  const { scopes, granted, reload, error } = useAccess(open);
   const [busy, setBusy] = useState("");
   const toast = useToast();
+  const { t } = useI18n();
   if (!open) return null;
   async function toggle(scope, value) {
     setBusy(scope);
@@ -55,7 +75,7 @@ export function DataAccessDialog({ open, onClose, onChanged }) {
       await api("/tasks/access", { scope, granted: value }, "PUT");
       await reload();
       onChanged?.();
-      toast.success(value ? `Allowed: ${ACCESS_LABELS[scope].title}` : `Stopped: ${ACCESS_LABELS[scope].title}`);
+      toast.success(`${t(value ? "Allowed:" : "Stopped:")} ${t(ACCESS_LABELS[scope].title)}`);
     } catch (e) {
       toast.error(e.message);
     } finally {
@@ -64,14 +84,16 @@ export function DataAccessDialog({ open, onClose, onChanged }) {
   }
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Data access" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={t("Data access")} onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h2>Data access</h2>
-          <button type="button" className="tour-close" aria-label="Close" onClick={onClose}>×</button>
+          <h2>{t("Data access")}</h2>
+          <button type="button" className="tour-close" aria-label={t("Close")} onClick={onClose}>×</button>
         </div>
         <p className="muted">
-          You decide what the portal may read. Nothing is read until you allow it, and you can switch any item off at any time.
+          {t("You decide what the portal may read. Nothing is read until you allow it, and you can switch any item off at any time.")}
         </p>
+        {error && <p className="error" role="alert">{error} <button type="button" className="secondary" onClick={reload}>{t("Retry")}</button></p>}
+        {!scopes && !error && <p className="muted">{t("Loading…")}</p>}
         <div className="access-list">
           {(scopes || []).map((s) => (
             <label key={s.scope} className="access-row">
@@ -82,13 +104,13 @@ export function DataAccessDialog({ open, onClose, onChanged }) {
                 onChange={(e) => toggle(s.scope, e.target.checked)}
               />
               <span>
-                <strong>{ACCESS_LABELS[s.scope].title}</strong>
-                <small>{ACCESS_LABELS[s.scope].text}</small>
+                <strong>{t(ACCESS_LABELS[s.scope]?.title || s.scope)}</strong>
+                <small>{t(ACCESS_LABELS[s.scope]?.text || "")}</small>
               </span>
             </label>
           ))}
         </div>
-        <small className="muted">Currently allowed: {granted.size} of {Object.keys(ACCESS_LABELS).length}.</small>
+        {scopes && <small className="muted">{t("Currently allowed:")} {granted.size} {t("of")} {Object.keys(ACCESS_LABELS).length}.</small>}
       </div>
     </div>
   );
@@ -101,12 +123,13 @@ function TaskFlow({ date, count, onDone, onClose }) {
   const [error, setError] = useState("");
   const [missing, setMissing] = useState([]);
   const toast = useToast();
+  const { t, locale } = useI18n();
 
   async function generate() {
     setStep("working");
     setError("");
     try {
-      const data = await api("/tasks/generate", { date, template: "checklist" });
+      const data = await api("/tasks/generate", { date, ...dayBounds(date), template: "checklist" });
       onDone(data);
     } catch (e) {
       setError(e.message);
@@ -146,22 +169,21 @@ function TaskFlow({ date, count, onDone, onClose }) {
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Create task list" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={t("Create task list")} onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h2>Create today's task list</h2>
-          <button type="button" className="tour-close" aria-label="Close" onClick={onClose}>×</button>
+          <h2>{t("Create today's task list")}</h2>
+          <button type="button" className="tour-close" aria-label={t("Close")} onClick={onClose}>×</button>
         </div>
 
         {step === "ask" && (
           <>
             <p>
-              Create a task list from <strong>{count} email{count === 1 ? "" : "s"}</strong> on {date}? Each task gets a date, title,
-              description and deadline. You can edit the list afterwards.
+              {t("Create a task list from")} <strong>{count} {t("emails")}</strong> {t("on")} {new Date(`${date}T12:00:00`).toLocaleDateString(locale)}? {t("Each task gets a date, title, description and deadline. You can edit the list afterwards.")}
             </p>
             <div className="modal-actions">
-              <button type="button" className="secondary" onClick={onClose}>Not now</button>
+              <button type="button" className="secondary" onClick={onClose}>{t("Not now")}</button>
               <button type="button" onClick={start}>
-                <Icon name="ai" size={16} /> Yes, create list
+                <Icon name="ai" size={16} /> {t("Yes, create list")}
               </button>
             </div>
           </>
@@ -170,7 +192,7 @@ function TaskFlow({ date, count, onDone, onClose }) {
         {step === "permission" && (
           <>
             <p>
-              Before I start, please choose what I may use. You can change these later under Data access.
+              {t("Before I start, choose what I may use. You can change this later under Data access.")}
             </p>
             <div className="access-list">
               {TASK_SCOPES.map((scope) => [scope, ACCESS_LABELS[scope]]).map(([scope, label]) => (
@@ -181,26 +203,26 @@ function TaskFlow({ date, count, onDone, onClose }) {
                     onChange={(e) => setChoices({ ...choices, [scope]: e.target.checked })}
                   />
                   <span>
-                    <strong>{label.title}</strong>
-                    <small>{label.text}</small>
+                    <strong>{t(label.title)}</strong>
+                    <small>{t(label.text)}</small>
                   </span>
                 </label>
               ))}
             </div>
             <p className="hint">
-              I need all three to build the list. Unticking one stops that step, and the list cannot be created.
+              {t("All three permissions are required to create this list.")}
             </p>
             <div className="modal-actions">
-              <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+              <button type="button" className="secondary" onClick={onClose}>{t("Cancel")}</button>
               <button
                 type="button"
                 onClick={allowAndGenerate}
                 disabled={!Object.values(choices).every(Boolean)}
               >
-                Allow and create list
+                {t("Allow and create list")}
               </button>
             </div>
-            {missing.length > 0 && <small className="muted">Not yet allowed: {missing.map((m) => ACCESS_LABELS[m].title).join(", ")}.</small>}
+            {missing.length > 0 && <small className="muted">{t("Not yet allowed:")} {missing.map((m) => t(ACCESS_LABELS[m].title)).join(", ")}.</small>}
           </>
         )}
 
@@ -209,7 +231,7 @@ function TaskFlow({ date, count, onDone, onClose }) {
             <div className="skeleton-line" style={{ width: "80%" }} />
             <div className="skeleton-line" style={{ width: "60%" }} />
             <div className="skeleton-line" style={{ width: "70%" }} />
-            <p className="muted">Reading the emails and building your list…</p>
+            <p className="muted">{t("Reading the emails and building your list…")}</p>
           </div>
         )}
 
@@ -217,8 +239,8 @@ function TaskFlow({ date, count, onDone, onClose }) {
           <>
             <p className="error" role="alert">{error}</p>
             <div className="modal-actions">
-              <button type="button" className="secondary" onClick={onClose}>Close</button>
-              <button type="button" onClick={() => toast.info("Check the Data access settings and try again.")}>How to fix</button>
+              <button type="button" className="secondary" onClick={onClose}>{t("Close")}</button>
+              <button type="button" onClick={() => toast.info(t("Check the Data access settings and try again."))}>{t("How to fix")}</button>
             </div>
           </>
         )}
@@ -237,11 +259,13 @@ export function NotificationsPanel({ navigate }) {
   const [flow, setFlow] = useState(false);
   const [importing, setImporting] = useState(false);
   const toast = useToast();
+  const { t, locale } = useI18n();
 
   async function load() {
     setError("");
     try {
-      const data = await api(`/tasks/messages?date=${date}`);
+      const query = new URLSearchParams({ date, ...dayBounds(date) });
+      const data = await api(`/tasks/messages?${query}`);
       setMessages(data.messages);
       setContentAccess(data.content_access);
       setNeedsConsent(false);
@@ -271,7 +295,7 @@ export function NotificationsPanel({ navigate }) {
         received_at: new Date(`${date}T${f.time || "09:00"}:00`).toISOString(),
       });
       form.reset();
-      toast.success("Email added to your notifications.");
+      toast.success(t("Email added to your notifications."));
       load();
     } catch (err) {
       toast.error(err.message);
@@ -284,50 +308,50 @@ export function NotificationsPanel({ navigate }) {
     <section className="panel notifications">
       <div className="notifications-head">
         <div>
-          <h2>Notifications</h2>
-          <p className="muted">Emails received on the day you choose.</p>
+          <h2>{t("Notifications")}</h2>
+          <p className="muted">{t("Emails received on the day you choose.")}</p>
         </div>
         <div className="notifications-tools">
           <label>
-            Date received
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            {t("Date received")}
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value || todayIso())} />
           </label>
           <button type="button" className="secondary" onClick={() => setShowAccess(true)}>
-            Data access
+            {t("Data access")}
           </button>
-          <button type="button" onClick={() => setFlow(true)} disabled={messages === null}>
-            <Icon name="ai" size={16} /> Create today's task list
+          <button type="button" onClick={() => setFlow(true)} disabled={!messages?.length}>
+            <Icon name="ai" size={16} /> {t("Create today's task list")}
           </button>
         </div>
       </div>
 
       {needsConsent && (
         <div className="consent-note">
-          <strong>Allow access to see your emails.</strong>
-          <span>Turn on "See my emails" under Data access. Nothing is read before that.</span>
+          <strong>{t("Allow access to see your emails.")}</strong>
+          <span>{t('Turn on "See my emails" under Data access. Nothing is read before that.')}</span>
           <button type="button" className="secondary" onClick={() => setShowAccess(true)}>
-            Open Data access
+            {t("Open Data access")}
           </button>
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}
-      {messages === null && <p className="muted">Loading…</p>}
+      {messages === null && <p className="muted">{t("Loading…")}</p>}
       {messages && !messages.length && !needsConsent && (
-        <p className="empty">No emails for this date. Add one below to try the feature.</p>
+        <p className="empty">{t("No emails for this date. Add one below to try the feature.")}</p>
       )}
       {messages && messages.length > 0 && (
         <ul className="mail-list">
           {messages.map((m) => (
             <li key={m.id}>
               <div>
-                <strong>{m.subject || "(no subject)"}</strong>
+                <strong>{m.subject || t("(no subject)")}</strong>
                 <small>
-                  {m.sender} · {new Date(m.received_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  {m.sender} · {new Date(m.received_at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}
                 </small>
                 {contentAccess ? (
                   <p>{m.body}</p>
                 ) : (
-                  <p className="muted">Content hidden. Allow "Read the content of my emails" to show it.</p>
+                  <p className="muted">{t('Content hidden. Allow "Read the content of my emails" to show it.')}</p>
                 )}
               </div>
             </li>
@@ -336,27 +360,27 @@ export function NotificationsPanel({ navigate }) {
       )}
 
       <details className="add-mail">
-        <summary>Add an email to this list</summary>
+        <summary>{t("Add an email to this list")}</summary>
         <form onSubmit={importEmail}>
           <div className="add-mail-grid">
             <label>
-              From
+              {t("From")}
               <input name="sender" maxLength={200} />
             </label>
             <label>
-              Time
+              {t("Time")}
               <input name="time" type="time" defaultValue="09:00" />
             </label>
             <label className="wide">
-              Subject
+              {t("Subject")}
               <input name="subject" maxLength={300} required />
             </label>
             <label className="wide">
-              Body
+              {t("Body")}
               <textarea name="body" rows={3} maxLength={20000} />
             </label>
           </div>
-          <button disabled={importing}>{importing ? "Adding…" : "Add email"}</button>
+          <button disabled={importing}>{t(importing ? "Adding…" : "Add email")}</button>
         </form>
       </details>
 
@@ -368,7 +392,7 @@ export function NotificationsPanel({ navigate }) {
           onClose={() => setFlow(false)}
           onDone={(data) => {
             setFlow(false);
-            toast.success(`Task list created (${data.created_by === "ai" ? "AI" : "from emails"}).`);
+            toast.success(`${t("Task list created")} (${t(data.created_by === "ai" ? "AI" : "from emails")}).`);
             navigate("Task lists", data.list_id);
           }}
         />
@@ -387,6 +411,7 @@ export function TaskListsPage({ listId, navigate }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const toast = useToast();
+  const { t, locale } = useI18n();
 
   const loadLists = () => api("/tasks/lists").then((d) => setLists(d.lists)).catch((e) => setMessage(e.message));
   useEffect(() => {
@@ -418,12 +443,12 @@ export function TaskListsPage({ listId, navigate }) {
         tasks: tasks.map((t) => ({ id: t.id, title: t.title, description: t.description, deadline: t.deadline || null, done: t.done })),
       }, "PUT");
       setRowErrors({});
-      toast.success(status === "saved" ? "Task list saved." : "Draft saved.");
+      toast.success(t(status === "saved" ? "Task list saved." : "Draft saved."));
       loadLists();
     } catch (e) {
       if (e.rows) {
         setRowErrors(Object.fromEntries(e.rows.map((r) => [r.row, r.missing])));
-        setMessage("Fill in the highlighted fields to save. Drafts can be saved with gaps.");
+        setMessage(t("Fill in the highlighted fields to save. Drafts can be saved with gaps."));
       } else {
         setMessage(e.message);
       }
@@ -435,8 +460,8 @@ export function TaskListsPage({ listId, navigate }) {
   if (lists && !lists.length)
     return (
       <>
-        <header className="page-heading"><div><p className="eyebrow">TASKS</p><h1>Task lists</h1></div></header>
-        <div className="empty-state"><h3>No task lists yet</h3><p>Open Notifications on the Dashboard and create one from the day's emails.</p></div>
+        <header className="page-heading"><div><p className="eyebrow">{t("TASKS")}</p><h1>{t("Task lists")}</h1></div></header>
+        <div className="empty-state"><h3>{t("No task lists yet")}</h3><p>{t("Open Notifications on the Dashboard and create one from the day's emails.")}</p></div>
       </>
     );
 
@@ -444,18 +469,18 @@ export function TaskListsPage({ listId, navigate }) {
     <>
       <header className="page-heading">
         <div>
-          <p className="eyebrow">TASKS</p>
-          <h1>Task lists</h1>
-          <p className="muted">Every task needs a date, title, description and deadline before the list can be saved.</p>
+          <p className="eyebrow">{t("TASKS")}</p>
+          <h1>{t("Task lists")}</h1>
+          <p className="muted">{t("Every task needs a date, title, description and deadline before the list can be saved.")}</p>
         </div>
       </header>
       <div className="tasks-layout">
         <aside className="panel task-index">
-          <h2>Lists</h2>
+          <h2>{t("Lists")}</h2>
           {(lists || []).map((l) => (
             <button key={l.id} type="button" className={"task-index-item" + (current?.id === l.id ? " is-on" : "")} onClick={() => navigate("Task lists", l.id)}>
-              <strong>{l.list_date.slice(0, 10)}</strong>
-              <small>{l.task_count} tasks · {l.status}</small>
+              <strong>{new Date(`${l.list_date.slice(0, 10)}T12:00:00`).toLocaleDateString(locale)}</strong>
+              <small>{l.task_count} {t("tasks")} · {t(l.status)}</small>
             </button>
           ))}
         </aside>
@@ -464,43 +489,43 @@ export function TaskListsPage({ listId, navigate }) {
             <>
               <div className="task-toolbar">
                 <label>
-                  Layout
+                  {t("Layout")}
                   <select value={template} onChange={(e) => setTemplate(e.target.value)}>
-                    <option value="checklist">Checklist</option>
-                    <option value="table">Table with deadlines</option>
+                    <option value="checklist">{t("Checklist")}</option>
+                    <option value="table">{t("Table with deadlines")}</option>
                   </select>
                 </label>
-                <small className="muted">Date {current.list_date.slice(0, 10)} · {current.status === "saved" ? "saved" : "draft"} · made by {current.created_by === "ai" ? "AI assistant" : "rules from emails"}</small>
+                <small className="muted">{t("Date")} {new Date(`${current.list_date.slice(0, 10)}T12:00:00`).toLocaleDateString(locale)} · {t(current.status === "saved" ? "saved" : "draft")} · {t("made by")} {t(current.created_by === "ai" ? "AI assistant" : "rules from emails")}</small>
               </div>
               {message && <p className={rowErrors && Object.keys(rowErrors).length ? "error" : "hint"} role="status">{message}</p>}
               <div className={"task-rows " + template}>
-                {tasks.map((t, i) => (
-                  <div key={t.id || i} className={"task-row" + (rowErrors[i + 1] ? " has-error" : "")}>
-                    <input type="checkbox" aria-label="Done" checked={t.done} onChange={(e) => update(i, { done: e.target.checked })} />
+                {tasks.map((task, i) => (
+                  <div key={task.id || i} className={"task-row" + (rowErrors[i + 1] ? " has-error" : "")}>
+                    <input type="checkbox" aria-label={t("Done")} checked={task.done} onChange={(e) => update(i, { done: e.target.checked })} />
                     <label>
-                      Title *
-                      <input value={t.title} maxLength={200} onChange={(e) => update(i, { title: e.target.value })} />
+                      {t("Title")} *
+                      <input value={task.title} maxLength={200} onChange={(e) => update(i, { title: e.target.value })} />
                     </label>
                     <label>
-                      Description *
-                      <textarea rows={2} value={t.description} maxLength={1000} onChange={(e) => update(i, { description: e.target.value })} />
+                      {t("Description")} *
+                      <textarea rows={2} value={task.description} maxLength={1000} onChange={(e) => update(i, { description: e.target.value })} />
                     </label>
                     <label>
-                      Deadline *
-                      <input type="date" value={t.deadline || ""} onChange={(e) => update(i, { deadline: e.target.value || null })} />
+                      {t("Deadline")} *
+                      <input type="date" value={task.deadline || ""} onChange={(e) => update(i, { deadline: e.target.value || null })} />
                     </label>
-                    <button type="button" className="secondary" onClick={() => setTasks((rows) => rows.filter((_, k) => k !== i))}>Remove</button>
-                    {rowErrors[i + 1] && <small className="row-error">Missing: {rowErrors[i + 1].join(", ")}</small>}
+                    <button type="button" className="secondary" onClick={() => setTasks((rows) => rows.filter((_, k) => k !== i))}>{t("Remove")}</button>
+                    {rowErrors[i + 1] && <small className="row-error">{t("Missing:")} {rowErrors[i + 1].map((field) => t(field)).join(", ")}</small>}
                   </div>
                 ))}
               </div>
               <div className="task-actions">
                 <button type="button" className="secondary" onClick={() => setTasks((rows) => [...rows, { id: undefined, title: "", description: "", deadline: null, done: false }])}>
-                  Add task
+                  {t("Add task")}
                 </button>
                 <div>
-                  <button type="button" className="secondary" disabled={busy} onClick={() => save("draft")}>Save draft</button>
-                  <button type="button" disabled={busy} onClick={() => save("saved")}>Save list</button>
+                  <button type="button" className="secondary" disabled={busy} onClick={() => save("draft")}>{t("Save draft")}</button>
+                  <button type="button" disabled={busy} onClick={() => save("saved")}>{t("Save list")}</button>
                 </div>
               </div>
             </>

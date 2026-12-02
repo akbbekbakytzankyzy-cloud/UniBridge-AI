@@ -52,4 +52,12 @@ test("autofill lets the owner choose the model: only configured cloud models wit
   assert.equal(local.status, 200);
   assert.equal(calls[1].provider, "local");
   assert.equal(calls[1].model, "qwen3:4b");
+  const { rows: history } = await db.query(
+    "SELECT source,model,status FROM autofill_events WHERE owner_id=$1 AND action='lookup' ORDER BY source",
+    [uid],
+  );
+  assert.deepEqual(history.map(({ source, model, status }) => ({ source, model, status })), [
+    { source: "Ollama", model: "qwen3:4b", status: "not_found" },
+    { source: "OpenRouter", model: options.cloud.models[0], status: "not_found" },
+  ]);
 });

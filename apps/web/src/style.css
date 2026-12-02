@@ -6132,6 +6132,20 @@ h2, h3 {
   margin: 10px 0;
 }
 
+.sync-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sync-notice button {
+  flex: none;
+  padding: 8px 12px;
+}
+@media (max-width: 560px) {
+  .sync-notice { flex-wrap: wrap; }
+}
+
 /* Polish pass: calmer buttons, softer cards, clear focus states. */
 body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 button, .button, a.button {

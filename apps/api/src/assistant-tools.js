@@ -108,7 +108,7 @@ export const TOOLS_SYSTEM =
 // Runs the model with tools for up to `maxSteps` rounds. The model answers in
 // JSON: either {"tool": name, "args": {...}} or {"answer": text}. Any other
 // output ends the loop with an error instead of being guessed at.
-export async function runAssistantWithTools({ ai, model, pool, userId, question, history = [], maxSteps = 4 }) {
+export async function runAssistantWithTools({ ai, model, pool, userId, question, history = [], maxSteps = 4, signal }) {
   const runner = toolRunner(pool, userId);
   const catalogue = TOOL_SPECS.map((t) => `- ${t.name}: ${t.description} Args: ${JSON.stringify(t.parameters.properties || {})}`).join("\n");
   const transcript = [];
@@ -123,6 +123,7 @@ export async function runAssistantWithTools({ ai, model, pool, userId, question,
     },
   };
   for (let step = 0; step < maxSteps; step++) {
+    signal?.throwIfAborted();
     const context = history.map((m) => `${m.role}: ${m.content}`).join("\n");
     const user = [
       `TOOLS:\n${catalogue}`,
@@ -139,13 +140,16 @@ export async function runAssistantWithTools({ ai, model, pool, userId, question,
       schema: answerSchema,
       maxTokens: 350,
       contextTokens: 4096,
+      signal,
     });
+    signal?.throwIfAborted();
     // Smaller local models sometimes fill both fields. A valid tool choice is
     // authoritative; don't accidentally show its stray answer as final text.
     if (out.tool) {
       if (!TOOL_SPECS.some((tool) => tool.name === out.tool))
         throw new Error("The assistant selected an unavailable tool");
       const result = await runner.run(out.tool, out.args || {});
+      signal?.throwIfAborted();
       transcript.push({ tool: out.tool, result: clip(String(result)) });
       continue;
     }

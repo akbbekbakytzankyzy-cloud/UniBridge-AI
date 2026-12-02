@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { api } from "./api.js";
 import { Icon } from "./icons.jsx";
 import FacultyWorkspace from "./FacultyApp.jsx";
@@ -319,6 +319,7 @@ function Login({ onLogin }) {
   );
 }
 function Dashboard({ user, summary, navigate, onAssistant }) {
+  const { t, locale } = useI18n();
   const teacher = user.role === "teacher";
   const stats = [
     {
@@ -380,17 +381,17 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
     <>
       <div className="page-heading dashboard-heading">
         <div>
-          <p className="eyebrow">YOUR DIGITAL UNIVERSITY</p>
+          <p className="eyebrow">{t("YOUR DIGITAL UNIVERSITY")}</p>
           <h1>
-            Welcome back, {user.name.split(" ")[0]}
+            {t("Welcome back,")} {user.name.split(" ")[0]}
             <span className="greeting-dot">.</span>
           </h1>
-          <p>Everything you need for your university day, in one place.</p>
+          <p>{t("Everything you need for your university day, in one place.")}</p>
         </div>
         <div className="today-label">
           <Icon name="calendar" />
           <span>
-            {new Date().toLocaleDateString("en-GB", {
+            {new Date().toLocaleDateString(locale, {
               weekday: "long",
               day: "numeric",
               month: "long",
@@ -403,14 +404,11 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
       <NotificationsPanel navigate={navigate} />
       <section className="welcome-banner">
         <div>
-          <span className="banner-label">UNIBRIDGEAI CAMPUS WORKSPACE</span>
-          <h2>A more connected university experience.</h2>
-          <p>
-            Your learning, academic records and university services
-            — together.
-          </p>
+          <span className="banner-label">{t("UNIBRIDGEAI CAMPUS WORKSPACE")}</span>
+          <h2>{t("A more connected university experience.")}</h2>
+          <p>{t("Your learning, academic records and university services — together.")}</p>
           <button onClick={() => navigate("My profile")}>
-            Open my profile <Icon name="arrow" size={17} />
+            {t("Open my profile")} <Icon name="arrow" size={17} />
           </button>
         </div>
         <div className="banner-art" aria-hidden="true">
@@ -435,13 +433,13 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
             onClick={() => navigate(s.page)}
           >
             <div className="stat-top">
-              <span>{s.label}</span>
+              <span>{t(s.label)}</span>
               <span className="stat-icon">
                 <Icon name={s.icon} />
               </span>
             </div>
             <strong>{s.value ?? "—"}</strong>
-            <small>{s.note}</small>
+            <small>{t(s.note)}</small>
           </button>
         ))}
       </div>
@@ -450,8 +448,8 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
         <div>
           <section className="panel quick-panel">
             <div className="section-heading">
-              <h2>Quick access</h2>
-              <span className="muted">Your everyday tools</span>
+              <h2>{t("Quick access")}</h2>
+              <span className="muted">{t("Your everyday tools")}</span>
             </div>
             <div className="quick-grid">
               {quick.map((q) => (
@@ -463,32 +461,29 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
                   <span className="quick-icon">
                     <Icon name={q.icon} size={23} />
                   </span>
-                  <strong>{q.name}</strong>
-                  <small>{q.text}</small>
+                  <strong>{t(q.name)}</strong>
+                  <small>{t(q.text)}</small>
                 </button>
               ))}
             </div>
           </section>
           <section className="panel">
             <div className="section-heading">
-              <h2>Academic updates</h2>
-              <span className="tag neutral">Not published yet</span>
+              <h2>{t("Academic updates")}</h2>
+              <span className="tag neutral">{t("Not published yet")}</span>
             </div>
             <div className="update-empty">
               <span className="empty-icon">
                 <Icon name="calendar" size={26} />
               </span>
               <div>
-                <h3>Your campus updates will appear here</h3>
-                <p>
-                  Announcements and academic deadlines will appear when
-                  published in UniBridgeAI.
-                </p>
+                <h3>{t("Your campus updates will appear here")}</h3>
+                <p>{t("Announcements and academic deadlines will appear when published in UniBridgeAI.")}</p>
                 <button
                   className="text-button"
                   onClick={() => navigate("University links")}
                 >
-                  Open university services <Icon name="arrow" size={15} />
+                  {t("Open university services")} <Icon name="arrow" size={15} />
                 </button>
               </div>
             </div>
@@ -499,24 +494,17 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
             <span className="ai-card-icon">
               <Icon name="ai" size={26} />
             </span>
-            <span className="tag">AI preview</span>
-            <h2>
-              Your academic
-              <br />
-              AI companion.
-            </h2>
-            <p>
-              Ask questions, draft text and discuss material you paste into the
-              chat.
-            </p>
+            <span className="tag">{t("AI assistant")}</span>
+            <h2>{t("Your academic AI companion.")}</h2>
+            <p>{t("Ask questions, draft text and discuss material you paste into the chat.")}</p>
             <button onClick={onAssistant}>
-              Open the AI assistant <Icon name="arrow" size={16} />
+              {t("Open the AI assistant")} <Icon name="arrow" size={16} />
             </button>
-            <small>Chat with the configured AI model.</small>
+            <small>{t("Chat with the configured AI model.")}</small>
           </section>
           <section className="panel connections-card">
             <div className="section-heading">
-              <h2>University resources</h2>
+              <h2>{t("University resources")}</h2>
               <Icon name="link" size={18} />
             </div>
             {externalLinks.slice(0, 2).map((l) => (
@@ -530,7 +518,7 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
                 <span className="system-monogram">{l.short}</span>
                 <span>
                   <strong>{l.name}</strong>
-                  <small>External reference</small>
+                  <small>{t("External reference")}</small>
                 </span>
                 <Icon name="external" size={15} />
               </a>
@@ -542,36 +530,34 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
   );
 }
 function UniversityLinks() {
+  const { t } = useI18n();
   return (
     <>
       <PageHeading
-        title="University links"
-        description="Official AITU services, clearly separated from your UniBridgeAI workspace."
+        title={t("University links")}
+        description={t("Official AITU services, clearly separated from your UniBridgeAI workspace.")}
       />
       <div className="cards">
         {externalLinks.map((l) => (
           <section className="panel link-card" key={l.name}>
             <span className="system-monogram">{l.short}</span>
             <h2>{l.name}</h2>
-            <p>{l.description}</p>
-            <span className="tag neutral">External resource</span>
+            <p>{t(l.description)}</p>
+            <span className="tag neutral">{t("External resource")}</span>
             <a
               className="button secondary"
               href={l.url}
               target="_blank"
               rel="noreferrer"
             >
-              Open website <Icon name="external" size={16} />
+              {t("Open website")} <Icon name="external" size={16} />
             </a>
           </section>
         ))}
       </div>
       <section className="panel">
-        <h2>About these links</h2>
-        <p>
-          These links are optional references. UniBridgeAI manages its own
-          accounts, courses and records. No DU or LMS API is used.
-        </p>
+        <h2>{t("About these links")}</h2>
+        <p>{t("These links are optional references. UniBridgeAI manages its own accounts, courses and records. No DU or LMS API is used.")}</p>
       </section>
     </>
   );
@@ -659,8 +645,7 @@ export default function PortalApp() {
     [paletteOpen, setPaletteOpen] = useState(false),
     [tourOpen, setTourOpen] = useState(false),
     [taskListId, setTaskListId] = useState(null);
-  const pendingRemoteSync = useRef(false);
-  const [remoteRevision, setRemoteRevision] = useState(0);
+  const [remoteChange, setRemoteChange] = useState(false);
   useEffect(() => {
     api("/auth/me")
       .then((d) => setUser(d.user))
@@ -675,31 +660,10 @@ export default function PortalApp() {
   useEffect(() => {
     if (!user) return;
     const events = new EventSource("/api/events");
-    const changed = () => {
-      pendingRemoteSync.current = true;
-      setRemoteRevision((revision) => revision + 1);
-    };
+    const changed = () => setRemoteChange(true);
     events.addEventListener("changed", changed);
     return () => events.close();
   }, [user]);
-  useEffect(() => {
-    if (!user || !pendingRemoteSync.current || dirty) return;
-    let timer;
-    const syncWhenSafe = () => {
-      const active = document.activeElement;
-      if (
-        document.visibilityState === "hidden" ||
-        active?.matches?.("input, textarea, select, [contenteditable=true]")
-      ) {
-        timer = setTimeout(syncWhenSafe, 1000);
-        return;
-      }
-      pendingRemoteSync.current = false;
-      window.location.reload();
-    };
-    timer = setTimeout(syncWhenSafe, 500);
-    return () => clearTimeout(timer);
-  }, [user, dirty, remoteRevision]);
   useEffect(() => {
     if (!user) return;
     let active = true;
@@ -809,7 +773,7 @@ export default function PortalApp() {
     return (
       <main className="loading">
         <Brand />
-        <p>Opening your campus workspace…</p>
+        <p>{t("Opening your campus workspace…")}</p>
       </main>
     );
   if (!user)
@@ -839,7 +803,7 @@ export default function PortalApp() {
           <span className="institution-mark">A</span>
           <div>
             <strong>Astana IT University</strong>
-            <small>UniBridgeAI prototype</small>
+            <small>{t("Digital campus")}</small>
           </div>
         </div>
         <nav aria-label={t("Main navigation")}>
@@ -948,8 +912,8 @@ export default function PortalApp() {
         items={groups.flatMap((g) =>
           g.items.map(([name, icon]) => ({
             id: name.replace(/\W+/g, "-").toLowerCase(),
-            label: pageLabel(name),
-            group: g.title.charAt(0) + g.title.slice(1).toLowerCase(),
+            label: t(pageLabel(name)),
+            group: t(g.title),
             icon,
             run: () => navigate(name),
           })),
@@ -1012,8 +976,8 @@ export default function PortalApp() {
                   <button
             type="button"
             className="icon-button help-button"
-            aria-label="Start guided tour"
-            title="Guided tour"
+            aria-label={t("Start guided tour")}
+            title={t("Guided tour")}
             onClick={() => setTourOpen(true)}
           >
             <Icon name="help" size={18} />
@@ -1021,6 +985,21 @@ export default function PortalApp() {
           <ThemeToggle />
         </header>
         <main className="workspace">
+          {remoteChange && (
+            <div role="status" className="notice sync-notice">
+              <span>{t("New changes are available. Refresh when ready.")}</span>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  if (window.confirm(t("Refresh now? Unsaved changes on this page will be lost.")))
+                    window.location.reload();
+                }}
+              >
+                {t("Refresh")}
+              </button>
+            </div>
+          )}
           {sessionNotice && (
             <p role="status" className="notice">
               {sessionNotice}
@@ -1073,10 +1052,8 @@ export default function PortalApp() {
             page === "My profile" && <StudentProfile user={user} />
           )}
           <footer className="workspace-footer">
-            <span>UniBridgeAI · University platform prototype</span>
-            <span>
-              Independent platform · AI assistance
-            </span>
+            <span>UniBridgeAI · {t("University platform")}</span>
+            <span>{t("Independent platform · AI assistance")}</span>
           </footer>
         </main>
       </div>
@@ -1088,12 +1065,12 @@ export default function PortalApp() {
         onClick={() => setAssistantOpen((open) => !open)}
       >
         <Icon name="ai" size={20} />
-        <span>{assistantOpen ? "Hide assistant" : "Assistant"}</span>
+        <span>{t(assistantOpen ? "Hide assistant" : "Assistant")}</span>
       </button>
       <aside
         id="assistant-panel"
         className="assistant-drawer"
-        aria-label="AI assistant"
+        aria-label={t("AI assistant")}
         hidden={!assistantOpen}
       >
         <AIWorkspace

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { useI18n } from "./i18n.jsx";
 
 // Guided tour: highlights real elements in the portal one by one.
 // Steps with `page` open that page first. Steps with `teacherOnly` are
@@ -21,36 +22,22 @@ export const TOUR_STEPS = [
     target: ".theme-toggle",
   },
   {
-    title: "AI workspace",
-    text: "Ask the local AI model a question. Enter sends, Shift+Enter starts a new line.",
-    target: ".composer",
-    page: "AI workspace",
+    title: "AI assistant",
+    text: "Open the assistant panel, choose Cloud or Local, and select a model before asking a question.",
+    target: ".assistant-fab",
   },
   {
     title: "AI autofill",
-    text: "On your profile, press Autofill with AI to search public sources for your details.",
-    target: ".ai-autofill-button",
+    text: "On your profile, press Auto-fill with AI to use accepted imports and confirmed records.",
+    target: ".faculty-content button",
     page: "My profile",
     teacherOnly: true,
   },
   {
-    title: "Review suggestions",
-    text: "Each suggestion shows its source. Press Apply to use it, then Save profile.",
-    target: "#web-assist",
-    teacherOnly: true,
-  },
-  {
-    title: "Add from a DOI",
-    text: "Paste a DOI and press Fill form. The publication is added as unverified.",
-    target: ".autofill-grid .autofill-card:nth-child(1)",
-    page: "Publications",
-    teacherOnly: true,
-  },
-  {
-    title: "Import by ORCID",
-    text: "Enter an ORCID or OpenAlex ID, find your works, and import the ones you choose.",
-    target: ".autofill-grid .autofill-card:nth-child(2)",
-    teacherOnly: true,
+    title: "Review imported information",
+    text: "Review imported snapshots before accepting them. Accepted data can be used for profile autofill.",
+    target: null,
+    page: "University accounts",
   },
   {
     title: "Need this guide again?",
@@ -68,6 +55,7 @@ export const TOUR_STEPS = [
 const CARD_WIDTH = 340;
 
 export function GuidedTour({ open, steps, navigate, onClose, onOpenFaq }) {
+  const { t } = useI18n();
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState(null);
   const step = steps[index];
@@ -124,9 +112,19 @@ export function GuidedTour({ open, steps, navigate, onClose, onOpenFaq }) {
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => {
-      if (e.key === "Escape") onClose();
-      else if (e.key === "ArrowRight" || e.key === "Enter") next();
-      else if (e.key === "ArrowLeft") back();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.target instanceof Element && e.target.closest("input, textarea, select, button")) return;
+      if (e.key === "ArrowRight" || e.key === "Enter") {
+        e.preventDefault();
+        next();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        back();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -155,7 +153,7 @@ export function GuidedTour({ open, steps, navigate, onClose, onOpenFaq }) {
   }
 
   return (
-    <div className="tour" role="dialog" aria-modal="true" aria-label="Guided tour">
+    <div className="tour" role="dialog" aria-modal="true" aria-label={t("Guided tour")}>
       {centred ? (
         <div className="tour-dim" onMouseDown={onClose} />
       ) : (
@@ -176,19 +174,19 @@ export function GuidedTour({ open, steps, navigate, onClose, onOpenFaq }) {
       >
         <div className="tour-head">
           <span className="tour-count">
-            Step {index + 1} of {steps.length}
+            {t("Step")} {index + 1} {t("of")} {steps.length}
           </span>
           <button
             type="button"
             className="tour-close"
-            aria-label="Close guide"
+            aria-label={t("Close guide")}
             onClick={onClose}
           >
             ×
           </button>
         </div>
-        <h3>{step.title}</h3>
-        <p>{step.text}</p>
+        <h3>{t(step.title)}</h3>
+        <p>{t(step.text)}</p>
         {last && (
           <button
             type="button"
@@ -197,7 +195,7 @@ export function GuidedTour({ open, steps, navigate, onClose, onOpenFaq }) {
               onOpenFaq();
             }}
           >
-            Open FAQ
+            {t("Open FAQ")}
           </button>
         )}
         <div className="tour-foot">
@@ -213,10 +211,10 @@ export function GuidedTour({ open, steps, navigate, onClose, onOpenFaq }) {
               onClick={back}
               disabled={index === 0}
             >
-              Back
+              {t("Back")}
             </button>
             <button type="button" onClick={next}>
-              {last ? "Done" : "Next"}
+              {t(last ? "Done" : "Next")}
             </button>
           </div>
         </div>

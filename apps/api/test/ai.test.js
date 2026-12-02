@@ -8,6 +8,7 @@ test("local AI validates conversation, restricts models and forwards bounded con
   app.use(express.json());
   app.use(
     aiRouter({
+      apiKey: "",
       fetcher: async (url, options) => {
         if (url.pathname === "/api/tags")
           return Response.json({
@@ -71,8 +72,10 @@ test("local AI validates conversation, restricts models and forwards bounded con
 });
 test("offline Ollama reports an actionable status", async (t) => {
   const app = express();
+  app.use(express.json());
   app.use(
     aiRouter({
+      apiKey: "",
       fetcher: async () => {
         throw new Error("offline");
       },
@@ -85,4 +88,104 @@ test("offline Ollama reports an actionable status", async (t) => {
     `http://127.0.0.1:${server.address().port}/status`,
   );
   assert.equal((await response.json()).available, false);
+  const chat = await fetch(`http://127.0.0.1:${server.address().port}/chat`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "qwen3:1.7b", messages: [{ role: "user", content: "Hi" }] }),
+  });
+  assert.equal(chat.status, 503);
+  assert.match((await chat.json()).error, /Ollama is unavailable/);
+});
+
+test("cloud chat stays responsive while a local generation is busy", async (t) => {
+  let releaseLocal;
+  let localStarted;
+  let tagHits = 0;
+  const started = new Promise((resolve) => { localStarted = resolve; });
+  const app = express();
+  app.use(express.json());
+  app.use(aiRouter({
+    apiKey: "test-key",
+    cloudModel: "test/cloud",
+    fetcher: async (url) => {
+      if (url.pathname === "/api/tags") {
+        tagHits++;
+        return Response.json({ models: [{ name: "test/local" }] });
+      }
+      if (url.hostname === "openrouter.ai")
+        return Response.json({ choices: [{ message: { content: "Cloud reply" }, finish_reason: "stop" }] });
+      localStarted();
+      return new Promise((resolve) => { releaseLocal = () => resolve(Response.json({ done: true, message: { content: "Local reply" }, done_reason: "stop" })); });
+    },
+  }));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const send = (model) => fetch(base + "/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model, messages: [{ role: "user", content: "Hi" }] }),
+  });
+  const local = send("test/local");
+  await started;
+  assert.equal((await send("test/local")).status, 429);
+  const beforeCloud = tagHits;
+  const cloud = await send("test/cloud");
+  assert.equal(cloud.status, 200);
+  assert.equal((await cloud.json()).message.content, "Cloud reply");
+  assert.equal(tagHits, beforeCloud, "cloud chat does not wait for Ollama model discovery");
+  releaseLocal();
+  assert.equal((await local).status, 200);
+});
+
+test("empty or malformed Ollama model lists are reported as unavailable", async (t) => {
+  const app = express();
+  app.use(aiRouter({ apiKey: "", fetcher: async () => Response.json({ models: [{ size: 1 }, null] }) }));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const status = await (await fetch(`http://127.0.0.1:${server.address().port}/status`)).json();
+  assert.equal(status.available, false);
+  assert.equal(status.local.available, false);
+  assert.deepEqual(status.models, []);
+});
+
+test("an embedding-only Ollama installation is not offered as a chat model", async (t) => {
+  const app = express();
+  app.use(aiRouter({ apiKey: "", fetcher: async () => Response.json({ models: [{ name: "bge-m3:latest" }] }) }));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const status = await (await fetch(`http://127.0.0.1:${server.address().port}/status`)).json();
+  assert.equal(status.local.available, false);
+  assert.equal(status.roles.find((role) => role.id === "embeddings").localReady, true);
+  assert.deepEqual(status.models, []);
+});
+
+test("tool-assisted local chat obeys the request deadline and frees the local slot", async (t) => {
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => { req.user = { id: "u", role: "teacher" }; next(); });
+  app.use(aiRouter({
+    apiKey: "",
+    timeoutMs: 30,
+    pool: {},
+    aiClient: { json: ({ signal }) => new Promise((resolve, reject) => {
+      signal.addEventListener("abort", () => reject(new Error("request aborted")), { once: true });
+    }) },
+    fetcher: async (url) => url.pathname === "/api/tags"
+      ? Response.json({ models: [{ name: "test/local" }] })
+      : Response.json({ done: true, message: { content: "Ready again" }, done_reason: "stop" }),
+  }));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const send = (grounding) => fetch(`http://127.0.0.1:${server.address().port}/chat`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "test/local", grounding, messages: [{ role: "user", content: "Hi" }] }),
+  });
+  const timedOut = await send("tools");
+  assert.equal(timedOut.status, 504);
+  assert.match((await timedOut.json()).error, /timed out/);
+  assert.equal((await send("none")).status, 200);
 });

@@ -8,12 +8,14 @@ import React, {
   useState,
 } from "react";
 import { Icon } from "./icons.jsx";
+import { useI18n } from "./i18n.jsx";
 
 // ---------- Toasts ----------
 const noopToast = { success() {}, error() {}, info() {} };
 const ToastContext = createContext(noopToast);
 
 export function ToastProvider({ children }) {
+  const { t } = useI18n();
   const [items, setItems] = useState([]);
   const nextId = useRef(1);
   const dismiss = useCallback(
@@ -47,7 +49,7 @@ export function ToastProvider({ children }) {
             <button
               type="button"
               className="toast-close"
-              aria-label="Dismiss"
+              aria-label={t("Dismiss")}
               onClick={() => dismiss(t.id)}
             >
               ×
@@ -92,6 +94,7 @@ export function applyTheme(theme) {
 }
 
 export function ThemeToggle() {
+  const { t } = useI18n();
   const [theme, setTheme] = useState(readTheme);
   function toggle() {
     const next = theme === "dark" ? "light" : "dark";
@@ -108,8 +111,8 @@ export function ThemeToggle() {
     <button
       type="button"
       className="icon-button theme-toggle"
-      aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
-      title={dark ? "Light theme" : "Dark theme"}
+      aria-label={t(dark ? "Switch to light theme" : "Switch to dark theme")}
+      title={t(dark ? "Light theme" : "Dark theme")}
       onClick={toggle}
     >
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -121,6 +124,7 @@ export function ThemeToggle() {
 
 // ---------- Command palette (Ctrl/Cmd + K) ----------
 export function CommandPalette({ open, onClose, items }) {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef(null);
@@ -130,9 +134,11 @@ export function CommandPalette({ open, onClose, items }) {
       (i) =>
         !q ||
         i.label.toLowerCase().includes(q) ||
-        i.group.toLowerCase().includes(q),
+        i.group.toLowerCase().includes(q) ||
+        t(i.label).toLowerCase().includes(q) ||
+        t(i.group).toLowerCase().includes(q),
     );
-  }, [items, query]);
+  }, [items, query, t]);
 
   useEffect(() => {
     if (!open) return;
@@ -169,14 +175,14 @@ export function CommandPalette({ open, onClose, items }) {
         className="palette"
         role="dialog"
         aria-modal="true"
-        aria-label="Quick navigation"
+        aria-label={t("Quick navigation")}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="palette-search">
           <Icon name="search" size={18} />
           <input
             ref={inputRef}
-            placeholder="Go to a section…"
+            placeholder={t("Go to a section…")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKey}
@@ -203,11 +209,11 @@ export function CommandPalette({ open, onClose, items }) {
               <span className="palette-icon">
                 <Icon name={item.icon} size={17} />
               </span>
-              <span>{item.label}</span>
-              <small>{item.group}</small>
+              <span>{t(item.label)}</span>
+              <small>{t(item.group)}</small>
             </li>
           ))}
-          {!results.length && <li className="palette-empty">No matching section</li>}
+          {!results.length && <li className="palette-empty">{t("No matching section")}</li>}
         </ul>
       </div>
     </div>

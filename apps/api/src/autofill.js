@@ -61,6 +61,26 @@ const bodySchema = z.object({
 
 export function autofillRouter({ pool, ai, roles = roleModels() }) {
   const router = Router();
+  router.use((req, res, next) =>
+    req.user?.role === "teacher"
+      ? next()
+      : res.status(403).json({ error: "Teacher access required" }),
+  );
+  const aiSource = (provider) => provider === "cloud" ? "OpenRouter" : provider === "local" ? "Ollama" : "AI autofill";
+  // A failed journal write must not discard a completed, potentially costly
+  // model response. Applying values below is different: it is atomic with its
+  // audit entries in one database statement.
+  async function recordLookup(userId, choice, suggestions, status) {
+    try {
+      await pool.query(
+        `INSERT INTO autofill_events(owner_id,action,source,model,input_type,field,result_count,status)
+         VALUES($1,'lookup',$2,$3,'none',$4,$5,$6)`,
+        [userId, aiSource(choice.provider), choice.model || "", suggestions.map((s) => s.field).join(",").slice(0, 300), suggestions.length, status],
+      );
+    } catch (error) {
+      console.error("Could not record AI autofill lookup", error);
+    }
+  }
   // Cloud models offered: the configured cloud model of each task, without repeats.
   const cloudChoices = () => [...new Set(Object.values(roles).map((r) => r.cloud).filter(Boolean))];
 
@@ -155,18 +175,28 @@ export function autofillRouter({ pool, ai, roles = roleModels() }) {
     }
     const sources = input.sources || ["profile_ids", "publications", "drafts"];
     const { details, empty, confirmed } = await gather(req.user.id, sources);
-    if (!empty.length) return res.json({ suggestions: [], note: "All autofillable fields are already filled." });
-    if (!confirmed.trim()) return res.json({ suggestions: [], note: "The chosen sources have no data yet. Accept an import or confirm a record first." });
+    if (!empty.length) {
+      await recordLookup(req.user.id, choice, [], "not_found");
+      return res.json({ suggestions: [], note: "All autofillable fields are already filled." });
+    }
+    if (!confirmed.trim()) {
+      await recordLookup(req.user.id, choice, [], "not_found");
+      return res.json({ suggestions: [], note: "The chosen sources have no data yet. Accept an import or confirm a record first." });
+    }
     const user = `EMPTY FIELDS: ${empty.join(", ")}\n--- CONFIRMED DATA START ---\n${confirmed}\n--- CONFIRMED DATA END ---`;
     let result;
     try {
       result = await ai.json({ provider: choice.provider, model: choice.model, system: SYSTEM, user, schema: suggestionSchema, maxTokens: 1024 });
     } catch (error) {
-      if (!choice.fallback) return res.status(503).json({ error: error.message || "The chosen model is unavailable." });
+      if (!choice.fallback) {
+        await recordLookup(req.user.id, choice, [], "failed");
+        return res.status(503).json({ error: error.message || "The chosen model is unavailable." });
+      }
       try {
         result = await ai.json({ provider: "local", model: choice.fallback, system: SYSTEM, user, schema: suggestionSchema, maxTokens: 1024 });
         choice.model = choice.fallback;
       } catch (err) {
+        await recordLookup(req.user.id, choice, [], "failed");
         return res.status(503).json({ error: err.message || "Local model unavailable" });
       }
     }
@@ -174,6 +204,7 @@ export function autofillRouter({ pool, ai, roles = roleModels() }) {
     const kept = (result.suggestions || []).filter(
       (s) => empty.includes(s.field) && confirmed.includes(s.value) && !details[s.field],
     );
+    await recordLookup(req.user.id, choice, kept, kept.length ? "ok" : "not_found");
     res.json({ suggestions: kept, dropped: (result.suggestions || []).length - kept.length, provider: choice.provider, model: choice.model });
   });
 
@@ -181,26 +212,45 @@ export function autofillRouter({ pool, ai, roles = roleModels() }) {
   // revision check, so a changed profile is never silently overwritten.
   const applySchema = z.object({
     revision: z.number().int().nonnegative(),
-    values: z.object(Object.fromEntries(SUGGESTABLE.map((f) => [f, z.string().trim().min(1).max(300).optional()]))),
+    values: z.object(Object.fromEntries(SUGGESTABLE.map((f) => [f, z.string().trim().min(1).max(300).optional()]))).strict(),
+    // Older desktop builds do not send these metadata fields. Their events
+    // remain clearly marked as unknown rather than falsely attributed.
+    provider: z.enum(["cloud", "local"]).optional(),
+    model: z.string().trim().max(120).default(""),
   }).strict();
   router.post("/profile/apply", async (req, res) => {
     const input = applySchema.parse(req.body);
     const { rows } = await pool.query(
-      "SELECT details,education,training,awards,revision FROM faculty_profiles WHERE user_id=$1",
+      "SELECT details,revision FROM faculty_profiles WHERE user_id=$1",
       [req.user.id],
     );
     const current = rows[0];
     if (!current || current.revision !== input.revision)
       return res.status(409).json({ error: "Profile changed. Reload and review the suggestions again." });
     const details = { ...current.details };
+    const applied = {};
     for (const [field, value] of Object.entries(input.values))
-      if (!details[field]) details[field] = value;
+      if (!details[field]) {
+        details[field] = value;
+        applied[field] = value;
+      }
+    if (!Object.keys(applied).length)
+      return res.json({ revision: current.revision, applied: [], details: current.details });
     const { rows: saved } = await pool.query(
-      "UPDATE faculty_profiles SET details=$2::jsonb, revision=revision+1, updated_at=now() WHERE user_id=$1 AND revision=$3 RETURNING revision",
-      [req.user.id, JSON.stringify(details), input.revision],
+      `WITH saved AS (
+         UPDATE faculty_profiles SET details=$2::jsonb, revision=revision+1, updated_at=now()
+         WHERE user_id=$1 AND revision=$3 RETURNING revision,details
+       ), logged AS (
+         INSERT INTO autofill_events(owner_id,action,source,model,input_type,field,value,result_count)
+         SELECT $1,'apply',$5,$6,'none',item.key,item.value,1
+         FROM saved CROSS JOIN LATERAL jsonb_each_text($4::jsonb) AS item(key,value)
+         RETURNING id
+       )
+       SELECT saved.revision,saved.details,(SELECT count(*)::int FROM logged) AS recorded FROM saved`,
+      [req.user.id, JSON.stringify(details), input.revision, JSON.stringify(applied), aiSource(input.provider), input.model],
     );
     if (!saved.length) return res.status(409).json({ error: "Profile changed. Reload and try again." });
-    res.json({ revision: saved[0].revision, applied: Object.keys(input.values) });
+    res.json({ revision: saved[0].revision, applied: Object.keys(applied), details: saved[0].details });
   });
 
   return router;

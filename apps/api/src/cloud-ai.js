@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { roleModels } from "./ai-models.js";
 
 // Cloud AI through OpenRouter. The server reads the catalogue, picks a model
 // that fits the task using simple rules, and says why. Nothing is sent to the
@@ -16,10 +17,18 @@ const priceOf = (m) => Number(m.pricing?.prompt || 0) + Number(m.pricing?.comple
 
 // Only text models with known prices are considered.
 export function usableModels(catalog) {
-  return (catalog || []).filter((m) => {
-    const outputs = m.architecture?.output_modalities;
+  return (Array.isArray(catalog) ? catalog : []).filter((m) => {
+    const outputs = m?.architecture?.output_modalities;
+    const inputs = m?.architecture?.input_modalities;
     const textOk = !outputs || outputs.includes("text");
-    return textOk && m.id && m.pricing && m.context_length > 0;
+    const acceptsText = !inputs || inputs.includes("text");
+    const promptPrice = Number(m?.pricing?.prompt);
+    const completionPrice = Number(m?.pricing?.completion);
+    return textOk && acceptsText && typeof m?.id === "string" && m.id.length > 0 &&
+      Number.isFinite(Number(m.context_length)) && Number(m.context_length) > 0 &&
+      m.pricing?.prompt != null && m.pricing?.completion != null &&
+      Number.isFinite(promptPrice) && Number.isFinite(completionPrice) &&
+      promptPrice >= 0 && completionPrice >= 0;
   });
 }
 
@@ -43,21 +52,30 @@ export function pickModel(task, catalog, fallbackId = "") {
   return { id: chosen.id, reason: `${profile.title}: picked by the rule "${profile.rule}" from ${pool.length} matching models.` };
 }
 
-export function cloudAiRouter({ pool, fetcher = fetch, apiKey = process.env.OPENROUTER_API_KEY || "", fallbackModel = process.env.OPENROUTER_DEFAULT_MODEL || "" } = {}) {
+export function cloudAiRouter({ pool, fetcher = fetch, apiKey = process.env.OPENROUTER_API_KEY || "", fallbackModel = process.env.OPENROUTER_DEFAULT_MODEL || roleModels().assistant.cloud } = {}) {
   const router = Router();
   let cache = { at: 0, models: [] };
 
   async function catalog() {
     if (Date.now() - cache.at < 60 * 60 * 1000 && cache.models.length) return cache.models;
-    const response = await fetcher("https://openrouter.ai/api/v1/models", {
-      headers: { Accept: "application/json" },
-      redirect: "error",
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!response.ok) throw new Error("catalogue unavailable");
-    const data = await response.json();
-    cache = { at: Date.now(), models: data.data || [] };
-    return cache.models;
+    try {
+      const response = await fetcher("https://openrouter.ai/api/v1/models", {
+        headers: { Accept: "application/json" },
+        redirect: "error",
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!response.ok) throw new Error("catalogue unavailable");
+      const data = await response.json();
+      if (!Array.isArray(data.data)) throw new Error("invalid catalogue");
+      cache = { at: Date.now(), models: data.data };
+      return cache.models;
+    } catch (error) {
+      // A temporary catalogue outage must not remove models already shown to
+      // the user. Keep a recent snapshot, while still rechecking it later.
+      if (cache.models.length && Date.now() - cache.at < 24 * 60 * 60 * 1000)
+        return cache.models;
+      throw error;
+    }
   }
 
   async function allowed(userId) {
@@ -116,10 +134,19 @@ export function cloudAiRouter({ pool, fetcher = fetch, apiKey = process.env.OPEN
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({ model: choice.id, messages: [{ role: "user", content: v.prompt }], max_tokens: 1024 }),
       });
-      if (!response.ok) return res.status(502).json({ error: "The cloud model did not answer. Try again or pick another task." });
+      if (!response.ok) {
+        const error = response.status === 401 || response.status === 403
+          ? "OpenRouter rejected the server API key or access."
+          : response.status === 402
+            ? "OpenRouter credits or key spending limit are insufficient."
+            : response.status === 429
+              ? "OpenRouter rate limit reached. Try again later."
+              : "The cloud model did not answer. Try again or pick another task.";
+        return res.status(response.status === 429 ? 429 : 502).json({ error });
+      }
       const data = await response.json();
-      const text = data.choices?.[0]?.message?.content || "";
-      if (!text.trim()) return res.status(502).json({ error: "The cloud model returned an empty answer." });
+      const text = data.choices?.[0]?.message?.content;
+      if (typeof text !== "string" || !text.trim()) return res.status(502).json({ error: "The cloud model returned an empty answer." });
       res.json({ answer: text, model: choice.id, reason: choice.reason, task: v.task });
     } catch {
       res.status(502).json({ error: "The cloud model did not answer. Try again or pick another task." });

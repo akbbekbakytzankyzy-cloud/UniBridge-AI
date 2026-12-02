@@ -153,6 +153,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
               </p>
               <AutofillButton
                 profile={profile}
+                dirty={dirty}
                 onApplied={(p) => setProfile(p)}
                 setNotice={setNotice}
               />

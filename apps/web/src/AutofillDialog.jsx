@@ -1,16 +1,19 @@
 import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
+import { useI18n } from "./i18n.jsx";
 
 // "Auto-fill with AI": the owner picks the sources, then the model
 // (cloud models first, then local), reviews the suggestions and ticks what to fill.
 // Nothing is saved until "Fill selected fields".
-export default function AutofillButton({ profile, onApplied, setNotice }) {
+export default function AutofillButton({ profile, dirty, onApplied, setNotice }) {
   const [open, setOpen] = useState(false);
+  const { t } = useI18n();
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)}>
-        Auto-fill with AI
+      <button type="button" disabled={dirty} onClick={() => setOpen(true)}>
+        {t("Auto-fill with AI")}
       </button>
+      {dirty && <p className="muted">{t("Save your profile changes before using AI autofill.")}</p>}
       {open && (
         <AutofillDialog
           profile={profile}
@@ -27,6 +30,7 @@ export default function AutofillButton({ profile, onApplied, setNotice }) {
 }
 
 function AutofillDialog({ profile, onClose, onApplied }) {
+  const { t } = useI18n();
   const [options, setOptions] = useState(null);
   const [chosen, setChosen] = useState(new Set());
   const [choice, setChoice] = useState("");
@@ -59,10 +63,10 @@ function AutofillDialog({ profile, onClose, onApplied }) {
     ? [
         ...options.cloud.models.map((m) => ({
           value: `cloud|${m}`,
-          label: `${m} · cloud (OpenRouter)`,
+          label: `${m} · ${t("cloud (OpenRouter)")}`,
           disabled: !options.cloud.available,
         })),
-        ...options.local.models.map((m) => ({ value: `local|${m}`, label: `${m} · local (Ollama)` })),
+        ...options.local.models.map((m) => ({ value: `local|${m}`, label: `${m} · ${t("local (Ollama)")}` })),
       ]
     : [];
   const toggle = (key) =>
@@ -89,8 +93,8 @@ function AutofillDialog({ profile, onClose, onApplied }) {
       setUsed({ provider: r.provider, model: r.model });
       setInfo(
         (r.suggestions || []).length
-          ? "Every suggestion shows its source. Untick anything you do not want."
-          : r.note || "No suggestions found in the chosen sources.",
+          ? t("Every suggestion shows its source. Untick anything you do not want.")
+          : t(r.note || "No suggestions found in the chosen sources."),
       );
     } catch (e) {
       setError(e.message);
@@ -105,10 +109,19 @@ function AutofillDialog({ profile, onClose, onApplied }) {
     setBusy(true);
     setError("");
     try {
-      const r = await api("/autofill/profile/apply", { revision: profile.revision, values });
+      const r = await api("/autofill/profile/apply", {
+        revision: profile.revision,
+        values,
+        provider: used.provider,
+        model: used.model,
+      });
+      if (!r.applied.length) {
+        setInfo(t("These fields are already filled. Refresh the profile to review the latest values."));
+        return;
+      }
       onApplied(
-        { ...profile, revision: r.revision, ...values },
-        `Filled ${r.applied.length} field(s). Review and save the profile.`,
+        { ...profile, revision: r.revision, details: r.details },
+        `${t("Filled")} ${r.applied.length} ${t("field(s) and saved your profile.")}`,
       );
     } catch (e) {
       setError(e.message);
@@ -128,21 +141,21 @@ function AutofillDialog({ profile, onClose, onApplied }) {
         onClick={(e) => e.stopPropagation()}
       >
         <header className="modal-head">
-          <h2 id="autofill-title">Auto-fill with AI</h2>
-          <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
+          <h2 id="autofill-title">{t("Auto-fill with AI")}</h2>
+          <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onClose}>
             ×
           </button>
         </header>
         <p className="muted">
-          Fills only empty fields, from the sources you choose. Nothing is saved until you fill the selected fields.
+          {t("Fills only empty fields from the sources you choose. Review the suggestions before applying them; selected values are saved immediately.")}
         </p>
-        {!options && !error && <p>Loading sources…</p>}
+        {!options && !error && <p>{t("Loading sources…")}</p>}
         {options && (
           <>
             <fieldset className="autofill-sources">
-              <legend>Sources</legend>
+              <legend>{t("Sources")}</legend>
               {options.sources.length === 0 && (
-                <p className="empty">No accepted imports or confirmed records yet.</p>
+                <p className="empty">{t("No accepted imports or confirmed records yet.")}</p>
               )}
               {options.sources.map((s) => (
                 <label key={s.key} className="inline-check">
@@ -152,17 +165,17 @@ function AutofillDialog({ profile, onClose, onApplied }) {
                     disabled={busy}
                     onChange={() => toggle(s.key)}
                   />{" "}
-                  {s.label} <small className="muted">({s.count})</small>
+                  {s.label.startsWith("Imported: ") ? `${t("Imported:")} ${s.label.slice(10)}` : t(s.label)} <small className="muted">({s.count})</small>
                 </label>
               ))}
             </fieldset>
             <label>
-              AI model (cloud first)
+              {t("AI model (cloud first)")}
               <select value={choice} disabled={busy} onChange={(e) => setChoice(e.target.value)}>
                 {modelOptions.map((m) => (
                   <option key={m.value} value={m.value} disabled={m.disabled}>
                     {m.label}
-                    {m.disabled ? " (not configured on the server)" : ""}
+                    {m.disabled ? ` (${t("not configured on the server")})` : ""}
                   </option>
                 ))}
               </select>
@@ -175,12 +188,12 @@ function AutofillDialog({ profile, onClose, onApplied }) {
                   disabled={busy}
                   onChange={(e) => setConsent(e.target.checked)}
                 />{" "}
-                Send the selected sources to OpenRouter for this request.
+                {t("Send the selected sources to OpenRouter for this request.")}
               </label>
             )}
             {!modelOptions.length && (
               <p role="alert" className="error">
-                No AI model is available. Start Ollama on this computer or configure OpenRouter on the server.
+                {t("No AI model is available. Ask the administrator to start Ollama or configure OpenRouter on the server.")}
               </p>
             )}
             <button
@@ -188,19 +201,19 @@ function AutofillDialog({ profile, onClose, onApplied }) {
               disabled={busy || !chosen.size || !choice || (cloudChosen && !consent)}
               onClick={findValues}
             >
-              {busy && !items.length ? "Working…" : "Find values"}
+              {t(busy && !items.length ? "Working…" : "Find values")}
             </button>
           </>
         )}
         {error && (
           <p role="alert" className="error">
-            {error}
+            {t(error)}
           </p>
         )}
         {info && <p role="status">{info}</p>}
         {used && items.length > 0 && (
           <p className="muted">
-            Suggested by {used.provider === "cloud" ? "cloud" : "local"} model {used.model}
+            {t("Suggested by")} {t(used.provider === "cloud" ? "cloud" : "local")} {t("model")} {used.model}
           </p>
         )}
         {items.map((s) => (
@@ -212,14 +225,14 @@ function AutofillDialog({ profile, onClose, onApplied }) {
               onChange={(e) => setPicked((p) => ({ ...p, [s.field]: e.target.checked }))}
             />
             <span>
-              <strong>{s.field}</strong>: {s.value}
-              <small className="muted"> · source {s.source}: {s.reason}</small>
+              <strong>{t(s.field)}</strong>: {s.value}
+              <small className="muted"> · {t("source")} {s.source}: {s.reason}</small>
             </span>
           </label>
         ))}
         {items.length > 0 && (
           <button type="button" disabled={busy} onClick={fill}>
-            Fill selected fields
+            {t("Fill selected fields")}
           </button>
         )}
       </section>

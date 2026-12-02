@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
+import { z } from "zod";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { applyMigrations } from "../src/migrations.js";
@@ -12,6 +13,8 @@ const json = (body, status = 200) =>
 test("pure helpers: deadlines and AI output are read safely", () => {
   assert.equal(findDeadline("Submit by 2026-12-05 please"), "2026-12-05");
   assert.equal(findDeadline("Deadline 05.12.2026"), "2026-12-05");
+  assert.equal(findDeadline("Deadline 31.02.2026"), null);
+  assert.equal(findDeadline("Deadline 2026-13-99"), null);
   assert.equal(findDeadline("no date here"), null);
   const msgs = [{ id: "a", subject: "S" }];
   assert.deepEqual(
@@ -30,9 +33,9 @@ test("tasks: consent, date filter, required fields and user isolation", async (t
   let ollamaMode = "off";
   const fetcher = async (input, init) => {
     const url = String(input);
-    if (url.endsWith("/api/tags")) return ollamaMode === "off" ? json({}, 500) : json({ models: [{ name: "qwen3:1.7b" }] });
+    if (url.endsWith("/api/tags")) return ollamaMode === "off" ? json({}, 500) : json({ models: [{ name: ollamaMode === "embedding" ? "bge-m3:latest" : "qwen3:1.7b" }] });
     if (url.endsWith("/api/chat"))
-      return json({ done: true, message: { role: "assistant", content: JSON.stringify({ tasks: [{ title: "Send report", description: "Send the Q4 report to the dean.", deadline: "2026-12-07", source: 1 }] }) } });
+      return json({ done: true, message: { role: "assistant", content: JSON.stringify({ tasks: ollamaMode === "empty" ? [] : [{ title: "Send report", description: "Send the Q4 report to the dean.", deadline: "2026-12-07", source: 1 }] }) } });
     return json({}, 500);
   };
 
@@ -41,6 +44,11 @@ test("tasks: consent, date filter, required fields and user isolation", async (t
   let current = owner;
   app.use((req, res, next) => { req.user = { id: current, role: "student" }; next(); });
   app.use("/api/tasks", tasksRouter({ pool: db, fetcher }));
+  app.use((error, req, res, next) =>
+    error instanceof z.ZodError
+      ? res.status(400).json({ error: "Invalid input" })
+      : next(error),
+  );
   const server = app.listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
   t.after(() => new Promise((r) => server.close(r)));
@@ -52,6 +60,7 @@ test("tasks: consent, date filter, required fields and user isolation", async (t
   await call("/messages", { sender: "registrar@uni.edu", subject: "Submit report by 2026-12-05", body: "Please send the Q4 report.", received_at: "2026-12-01T09:00:00Z" });
   await call("/messages", { sender: "dean@uni.edu", subject: "Budget note", body: "Deadline 05.12.2026 for the budget form.", received_at: "2026-12-01T15:00:00Z" });
   await call("/messages", { sender: "old@uni.edu", subject: "Old", body: "x", received_at: "2026-11-20T09:00:00Z" });
+  await call("/messages", { sender: "night@uni.edu", subject: "Night message", body: "x", received_at: "2026-11-30T21:30:00Z" });
 
   // 1. Without consent the messages are not shown
   const denied = await call("/messages?date=2026-12-01");
@@ -64,11 +73,17 @@ test("tasks: consent, date filter, required fields and user isolation", async (t
   assert.equal(meta.messages.length, 2, "filter by date");
   assert.equal(meta.content_access, false);
   assert.ok(meta.messages.every((m) => m.body === null));
+  const localDay = new URLSearchParams({ date: "2026-12-01", day_start: "2026-11-30T19:00:00Z", day_end: "2026-12-01T19:00:00Z" });
+  const localMessages = await (await call(`/messages?${localDay}`)).json();
+  assert.equal(localMessages.messages.length, 3, "local midnight uses the browser's day boundaries");
+  assert.equal((await call("/messages?date=2026-02-31")).status, 400);
+  assert.equal((await call("/messages?date=2026-12-01&day_start=2026-11-30T19%3A00%3A00Z&day_end=2026-12-02T19%3A00%3A00Z")).status, 400);
 
   // 3. Generation needs the other two grants too
   const partial = await call("/generate", { date: "2026-12-01" });
   assert.equal(partial.status, 403);
   assert.deepEqual((await partial.json()).missing, ["mail_content", "ai_assistant"]);
+  assert.equal((await call("/generate", { date: "2026-02-31" })).status, 400);
 
   // 4. All grants: rule-based draft with deadlines found in the text
   await call("/access", { scope: "mail_content", granted: true }, "PUT");
@@ -114,4 +129,14 @@ test("tasks: consent, date filter, required fields and user isolation", async (t
   const aiList = await (await call(`/lists/${ai.list_id}`)).json();
   assert.equal(aiList.tasks[0].title, "Send report");
   assert.equal(aiList.tasks[0].deadline, "2026-12-07");
+
+  // Empty or unusable model output must not silently create an empty AI list.
+  ollamaMode = "empty";
+  const fallback = await (await call("/generate", { date: "2026-12-01" })).json();
+  assert.equal(fallback.created_by, "rules");
+  assert.equal(fallback.tasks, 2);
+
+  ollamaMode = "embedding";
+  const embedding = await (await call("/generate", { date: "2026-12-01" })).json();
+  assert.equal(embedding.created_by, "rules", "embedding models must never be used for chat");
 });

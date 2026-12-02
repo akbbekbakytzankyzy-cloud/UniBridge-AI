@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { api } from "./api.js";
+import { useI18n } from "./i18n.jsx";
 
-const SOURCES = ["All sources", "Crossref", "OpenAlex", "Web search (Brave) + AI", "Manual"];
+const SOURCES = ["All sources", "OpenRouter", "Ollama", "AI autofill", "Crossref", "OpenAlex", "Web search (Brave) + AI", "Manual"];
 
 function sizeLabel(bytes) {
   if (!bytes) return "–";
@@ -16,11 +17,12 @@ function csvCell(value) {
 }
 
 function downloadCsv(events) {
-  const header = ["Time", "Action", "Source", "Input type", "Input", "Field", "Value", "Format", "Size (bytes)", "Results", "Status", "Source URL"];
+  const header = ["Time", "Action", "Source", "Model", "Input type", "Input", "Field", "Value", "Format", "Size (bytes)", "Results", "Status", "Source URL"];
   const rows = events.map((e) => [
     new Date(e.created_at).toISOString(),
     e.action,
     e.source,
+    e.model,
     e.input_type,
     e.input_value,
     e.field,
@@ -41,6 +43,7 @@ function downloadCsv(events) {
 }
 
 export function AutofillHistory() {
+  const { t, locale } = useI18n();
   const [events, setEvents] = useState(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -59,7 +62,7 @@ export function AutofillHistory() {
       (e) =>
         (source === SOURCES[0] || e.source === source) &&
         (!q ||
-          [e.input_value, e.value, e.field, e.source_url, e.action]
+          [e.input_value, e.value, e.field, e.source_url, e.action, e.model]
             .join(" ")
             .toLowerCase()
             .includes(q)),
@@ -70,11 +73,10 @@ export function AutofillHistory() {
     <>
       <header className="page-heading">
         <div>
-          <p className="eyebrow">AUDIT LOG</p>
-          <h1>Autofill history</h1>
+          <p className="eyebrow">{t("AUDIT LOG")}</p>
+          <h1>{t("Autofill history")}</h1>
           <p className="muted">
-            Every lookup and every value you applied or imported, with its source, time, format and size.
-            Nothing here changes your records by itself.
+            {t("Recorded lookups and applied values, with their source and model when applicable. Viewing this history does not change your records.")}
           </p>
         </div>
       </header>
@@ -82,19 +84,19 @@ export function AutofillHistory() {
       <section className="panel">
         <div className="history-toolbar">
           <label>
-            Search
+            {t("Search")}
             <input
               type="search"
-              placeholder="DOI, ORCID, value, field…"
+              placeholder={t("DOI, ORCID, value, field…")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
           <label>
-            Source
+            {t("Source")}
             <select value={source} onChange={(e) => setSource(e.target.value)}>
               {SOURCES.map((s) => (
-                <option key={s}>{s}</option>
+                <option key={s} value={s}>{t(s)}</option>
               ))}
             </select>
           </label>
@@ -104,20 +106,20 @@ export function AutofillHistory() {
             disabled={!filtered.length}
             onClick={() => downloadCsv(filtered)}
           >
-            Download CSV
+            {t("Download CSV")}
           </button>
         </div>
 
         {error && (
           <p className="error" role="alert">
-            {error}
+            {t(error)}
           </p>
         )}
-        {!events && !error && <p className="muted">Loading history…</p>}
+        {!events && !error && <p className="muted">{t("Loading history…")}</p>}
         {events && !events.length && (
           <div className="empty-state">
-            <h3>No autofill activity yet</h3>
-            <p>Lookups and applied values appear here after you use Fill from a DOI, Find works, or Autofill with AI.</p>
+            <h3>{t("No autofill activity yet")}</h3>
+            <p>{t("Your AI lookups and applied profile values will appear here.")}</p>
           </div>
         )}
         {events && events.length > 0 && (
@@ -125,28 +127,31 @@ export function AutofillHistory() {
             <table className="history-table">
               <thead>
                 <tr>
-                  <th>Time</th>
-                  <th>Action</th>
-                  <th>Source</th>
-                  <th>Input</th>
-                  <th>Field / value</th>
-                  <th>Format</th>
-                  <th>Size</th>
-                  <th>Results</th>
-                  <th>Status</th>
-                  <th>Source link</th>
+                  <th>{t("Time")}</th>
+                  <th>{t("Action")}</th>
+                  <th>{t("Source")}</th>
+                  <th>{t("Input")}</th>
+                  <th>{t("Field / value")}</th>
+                  <th>{t("Format")}</th>
+                  <th>{t("Size")}</th>
+                  <th>{t("Results")}</th>
+                  <th>{t("Status")}</th>
+                  <th>{t("Source link")}</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((e) => (
                   <tr key={e.id}>
-                    <td className="nowrap">{new Date(e.created_at).toLocaleString()}</td>
+                    <td className="nowrap">{new Date(e.created_at).toLocaleString(locale)}</td>
                     <td>
-                      <span className={"tag " + e.action}>{e.action}</span>
+                      <span className={"tag " + e.action}>{t(e.action)}</span>
                     </td>
-                    <td>{e.source}</td>
                     <td>
-                      <small className="muted">{e.input_type}</small>
+                      {t(e.source)}
+                      {e.model && <small className="muted"> · {e.model}</small>}
+                    </td>
+                    <td>
+                      <small className="muted">{t(e.input_type)}</small>
                       <div className="mono">{e.input_value || "–"}</div>
                     </td>
                     <td>
@@ -163,12 +168,12 @@ export function AutofillHistory() {
                     <td className="nowrap">{sizeLabel(e.response_bytes)}</td>
                     <td>{e.result_count}</td>
                     <td>
-                      <span className={"tag " + (e.status === "ok" ? "ok" : "warn")}>{e.status.replace("_", " ")}</span>
+                      <span className={"tag " + (e.status === "ok" ? "ok" : "warn")}>{t(e.status)}</span>
                     </td>
                     <td>
                       {e.source_url ? (
                         <a href={e.source_url} target="_blank" rel="noreferrer">
-                          Open
+                          {t("Open")}
                         </a>
                       ) : (
                         "–"
@@ -178,7 +183,7 @@ export function AutofillHistory() {
                 ))}
               </tbody>
             </table>
-            {!filtered.length && <p className="muted">No entries match these filters.</p>}
+            {!filtered.length && <p className="muted">{t("No entries match these filters.")}</p>}
           </div>
         )}
       </section>
