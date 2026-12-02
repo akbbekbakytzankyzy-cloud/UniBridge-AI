@@ -264,6 +264,26 @@ export function tasksRouter({ pool, fetcher = fetch, ollamaUrl = process.env.OLL
     res.status(201).json({ list_id: listId, created_by: createdBy, tasks: tasks.length });
   });
 
+  // A list the person builds by hand: no emails, no AI, no consent needed.
+  router.post("/lists", async (req, res) => {
+    const v = z
+      .object({ date: z.string().refine(isRealDate), template: z.enum(["checklist", "table"]).default("checklist") })
+      .strict()
+      .parse(req.body);
+    const { rows } = await pool.query(
+      "INSERT INTO task_lists(owner_id,list_date,template,status,created_by) VALUES($1,$2,$3,'draft','manual') RETURNING id",
+      [req.user.id, v.date, v.template],
+    );
+    res.status(201).json({ list_id: rows[0].id });
+  });
+
+  router.delete("/lists/:id", async (req, res) => {
+    const id = z.string().uuid().parse(req.params.id);
+    const { rowCount } = await pool.query("DELETE FROM task_lists WHERE id=$1 AND owner_id=$2", [id, req.user.id]);
+    if (!rowCount) return res.status(404).json({ error: "Task list not found" });
+    res.json({ ok: true });
+  });
+
   router.get("/lists", async (req, res) => {
     const { rows } = await pool.query(
       `SELECT l.id, l.list_date, l.template, l.status, l.created_by, l.updated_at,

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "./api.js";
 import { Icon } from "./icons.jsx";
 import { useToast } from "./ui.jsx";
@@ -82,7 +83,8 @@ export function DataAccessDialog({ open, onClose, onChanged }) {
       setBusy("");
     }
   }
-  return (
+  // Render into <body>: a transformed card above would trap this fixed overlay.
+  return createPortal(
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={t("Data access")} onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-head">
@@ -113,7 +115,7 @@ export function DataAccessDialog({ open, onClose, onChanged }) {
         {scopes && <small className="muted">{t("Currently allowed:")} {granted.size} {t("of")} {Object.keys(ACCESS_LABELS).length}.</small>}
       </div>
     </div>
-  );
+  , document.body);
 }
 
 // Step-by-step flow: ask, ask for permission if needed, then create the list.
@@ -167,7 +169,8 @@ function TaskFlow({ date, count, onDone, onClose }) {
     }
   }
 
-  return (
+  // Render into <body>: a transformed card above would trap this fixed overlay.
+  return createPortal(
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={t("Create task list")} onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-head">
@@ -246,7 +249,7 @@ function TaskFlow({ date, count, onDone, onClose }) {
         )}
       </div>
     </div>
-  );
+  , document.body);
 }
 
 export function NotificationsPanel({ navigate }) {
@@ -414,6 +417,34 @@ export function TaskListsPage({ listId, navigate }) {
   const { t, locale } = useI18n();
 
   const loadLists = () => api("/tasks/lists").then((d) => setLists(d.lists)).catch((e) => setMessage(e.message));
+  const [newDate, setNewDate] = useState(todayIso());
+  async function createList() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const d = await api("/tasks/lists", { date: newDate, template: "checklist" });
+      await loadLists();
+      navigate("Task lists", d.list_id);
+    } catch (e) {
+      setMessage(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function deleteList() {
+    if (!window.confirm(t("Delete this task list? This cannot be undone."))) return;
+    setBusy(true);
+    try {
+      await api(`/tasks/lists/${current.id}`, undefined, "DELETE");
+      setCurrent(null);
+      await loadLists();
+      navigate("Task lists");
+    } catch (e) {
+      setMessage(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   useEffect(() => {
     loadLists();
   }, []);
@@ -461,7 +492,18 @@ export function TaskListsPage({ listId, navigate }) {
     return (
       <>
         <header className="page-heading"><div><p className="eyebrow">{t("TASKS")}</p><h1>{t("Task lists")}</h1></div></header>
-        <div className="empty-state"><h3>{t("No task lists yet")}</h3><p>{t("Open Notifications on the Dashboard and create one from the day's emails.")}</p></div>
+        <section className="panel">
+          <h3>{t("No task lists yet")}</h3>
+          <p className="muted">{t("Make a list yourself, or create one from the day's emails on the Dashboard.")}</p>
+          <div className="task-new">
+            <label>
+              {t("Date")}
+              <input type="date" value={newDate} onChange={(e) => setNewDate(e.target.value || todayIso())} />
+            </label>
+            <button type="button" disabled={busy} onClick={createList}>{t("New task list")}</button>
+          </div>
+          {message && <p className="error" role="alert">{message}</p>}
+        </section>
       </>
     );
 
@@ -477,6 +519,13 @@ export function TaskListsPage({ listId, navigate }) {
       <div className="tasks-layout">
         <aside className="panel task-index">
           <h2>{t("Lists")}</h2>
+          <div className="task-new">
+            <label>
+              {t("Date")}
+              <input type="date" value={newDate} onChange={(e) => setNewDate(e.target.value || todayIso())} />
+            </label>
+            <button type="button" className="secondary" disabled={busy} onClick={createList}>{t("New task list")}</button>
+          </div>
           {(lists || []).map((l) => (
             <button key={l.id} type="button" className={"task-index-item" + (current?.id === l.id ? " is-on" : "")} onClick={() => navigate("Task lists", l.id)}>
               <strong>{new Date(`${l.list_date.slice(0, 10)}T12:00:00`).toLocaleDateString(locale)}</strong>
@@ -495,7 +544,7 @@ export function TaskListsPage({ listId, navigate }) {
                     <option value="table">{t("Table with deadlines")}</option>
                   </select>
                 </label>
-                <small className="muted">{t("Date")} {new Date(`${current.list_date.slice(0, 10)}T12:00:00`).toLocaleDateString(locale)} · {t(current.status === "saved" ? "saved" : "draft")} · {t("made by")} {t(current.created_by === "ai" ? "AI assistant" : "rules from emails")}</small>
+                <small className="muted">{t("Date")} {new Date(`${current.list_date.slice(0, 10)}T12:00:00`).toLocaleDateString(locale)} · {t(current.status === "saved" ? "saved" : "draft")} · {t("made by")} {t(current.created_by === "ai" ? "AI assistant" : current.created_by === "rules" ? "rules from emails" : "you")}</small>
               </div>
               {message && <p className={rowErrors && Object.keys(rowErrors).length ? "error" : "hint"} role="status">{message}</p>}
               <div className={"task-rows " + template}>
@@ -526,6 +575,7 @@ export function TaskListsPage({ listId, navigate }) {
                 <div>
                   <button type="button" className="secondary" disabled={busy} onClick={() => save("draft")}>{t("Save draft")}</button>
                   <button type="button" disabled={busy} onClick={() => save("saved")}>{t("Save list")}</button>
+                  <button type="button" className="secondary" disabled={busy} onClick={deleteList}>{t("Delete list")}</button>
                 </div>
               </div>
             </>

@@ -42,15 +42,15 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={value}>
       {children}
       <div className="toast-stack" aria-live="polite">
-        {items.map((t) => (
-          <div key={t.id} className={"toast " + t.tone} role="status">
+        {items.map((item) => (
+          <div key={item.id} className={"toast " + item.tone} role="status">
             <span className="toast-dot" aria-hidden="true" />
-            <span>{t.message}</span>
+            <span>{item.message}</span>
             <button
               type="button"
               className="toast-close"
               aria-label={t("Dismiss")}
-              onClick={() => dismiss(t.id)}
+              onClick={() => dismiss(item.id)}
             >
               ×
             </button>

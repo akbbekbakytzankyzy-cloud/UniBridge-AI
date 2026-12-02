@@ -6190,3 +6190,321 @@ textarea:focus-visible,
 a:focus-visible {
   outline-color: #16877e;
 }
+
+/* ======================================================================
+   Final readability pass (light theme). Older rules still painted dark-
+   background text (white, pale lilac) on the new light surfaces.
+   ====================================================================== */
+
+/* Entrance animation must not leave a transform on cards: a transformed
+   ancestor turns position:fixed dialogs into card-sized overlays. */
+.panel,
+.welcome-banner,
+.stat-card {
+  animation-fill-mode: backwards;
+}
+
+/* Login story: the left panel is dark, so its text must be light. */
+.login .intro h1,
+.login .login-story h1 {
+  color: #ffffff;
+}
+.login .intro p,
+.login .login-story p {
+  color: #c9d7ea;
+}
+
+/* Sidebar: light surface, dark ink. */
+:root:not([data-theme="dark"]) .sidebar {
+  background: #fbfcff;
+  color: #3d4a63;
+  box-shadow: none;
+}
+:root:not([data-theme="dark"]) .sidebar .brand,
+:root:not([data-theme="dark"]) .sidebar .brand-name,
+:root:not([data-theme="dark"]) .sidebar .institution strong,
+:root:not([data-theme="dark"]) .sidebar .account-name {
+  color: #152a48;
+}
+:root:not([data-theme="dark"]) .sidebar .brand-ai {
+  color: #2b6aef;
+}
+:root:not([data-theme="dark"]) .sidebar .nav-label {
+  color: #6b7790;
+}
+:root:not([data-theme="dark"]) .sidebar .institution,
+:root:not([data-theme="dark"]) .sidebar .sidebar-footer {
+  background: #ffffff;
+  border: 1px solid #e2e7ef;
+  color: #3d4a63;
+}
+:root:not([data-theme="dark"]) .sidebar .nav {
+  color: #3d4a63;
+}
+:root:not([data-theme="dark"]) .sidebar .nav:hover {
+  background: #eef3fb;
+  color: #152a48;
+}
+:root:not([data-theme="dark"]) .sidebar .nav.active {
+  color: #ffffff;
+}
+
+/* Campus banner: light gradient, dark ink. */
+:root:not([data-theme="dark"]) .welcome-banner .banner-label {
+  color: #2b5fb8;
+}
+:root:not([data-theme="dark"]) .welcome-banner h2 {
+  color: #152a48;
+}
+:root:not([data-theme="dark"]) .welcome-banner p {
+  color: #4a5a78;
+}
+
+/* AI assistant card: light gradient, dark ink. */
+:root:not([data-theme="dark"]) .ai-card h2,
+:root:not([data-theme="dark"]) .ai-card h3 {
+  color: #152a48;
+}
+:root:not([data-theme="dark"]) .ai-card p {
+  color: #4a5a78;
+}
+
+/* ---- Sidebar header: toggle next to the logo, one-line caption ---- */
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 22px;
+  padding: 0 4px;
+}
+.sidebar-head > .brand {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  gap: 9px;
+}
+.sidebar-head .brand small {
+  letter-spacing: 1.4px;
+  white-space: nowrap;
+  margin-top: 2px;
+}
+.sidebar-toggle {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+}
+/* Desktop: the toggle lives in the sidebar. Mobile: it stays in the top bar. */
+@media (min-width: 901px) {
+  .topbar .topbar-toggle {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .sidebar-toggle {
+    display: none;
+  }
+}
+/* Collapsed rail: the logo sits above the toggle, the caption is hidden. */
+.sidebar.is-collapsed .sidebar-head {
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 18px;
+  padding: 0;
+}
+.sidebar.is-collapsed .sidebar-head .brand > div {
+  display: none;
+}
+/* Older rules also set -webkit-text-fill-color (white), which overrides
+   color; make the fill follow the readable color above in light theme. */
+:root:not([data-theme="dark"]) .welcome-banner h2,
+:root:not([data-theme="dark"]) .welcome-banner p,
+:root:not([data-theme="dark"]) .ai-card h2,
+:root:not([data-theme="dark"]) .ai-card p,
+:root:not([data-theme="dark"]) .sidebar .brand,
+:root:not([data-theme="dark"]) .sidebar .nav,
+:root:not([data-theme="dark"]) .sidebar .institution,
+:root:not([data-theme="dark"]) .sidebar .sidebar-footer {
+  -webkit-text-fill-color: currentColor;
+}
+.login .intro h1,
+.login .login-story h1 {
+  -webkit-text-fill-color: #ffffff;
+}
+.login .intro p,
+.login .login-story p {
+  -webkit-text-fill-color: #c9d7ea;
+}
+
+/* ---- Assistant panel: a clear close button in the header ---- */
+.assistant-head {
+  position: relative;
+  padding-right: 56px;
+}
+.assistant-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.assistant-close:hover {
+  background: #eef3fb;
+}
+.assistant-close:focus-visible {
+  outline: 2px solid #2459e8;
+  outline-offset: 2px;
+}
+
+/* ======================================================================
+   Minimal pass (light theme): calmer surfaces in the same violet/pink
+   palette. Flat background, hairline borders, almost no shadows, solid
+   accent instead of gradients, quieter navigation.
+   ====================================================================== */
+:root:not([data-theme="dark"]) {
+  --accent: linear-gradient(135deg, #1d4e89 0%, #2c5f9e 100%);
+  --shadow-card: 0 1px 2px rgba(27, 20, 66, 0.04);
+  --line: #e9e9e7;
+  background: #f7f7f5;
+}
+:root:not([data-theme="dark"]) body {
+  background: transparent;
+}
+:root:not([data-theme="dark"]) h1 {
+  background: none;
+  color: #191918;
+  -webkit-text-fill-color: #191918;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+:root:not([data-theme="dark"]) .panel,
+:root:not([data-theme="dark"]) article.panel,
+:root:not([data-theme="dark"]) .stat-card,
+:root:not([data-theme="dark"]) .link-card,
+:root:not([data-theme="dark"]) .service-card,
+:root:not([data-theme="dark"]) .course,
+:root:not([data-theme="dark"]) .autofill-card {
+  background: #ffffff;
+  border: 1px solid #e9e9e7;
+  border-radius: 12px;
+  box-shadow: none;
+}
+:root:not([data-theme="dark"]) .panel:hover,
+:root:not([data-theme="dark"]) .stat-card:hover,
+:root:not([data-theme="dark"]) .link-card:hover,
+:root:not([data-theme="dark"]) .service-card:hover {
+  box-shadow: none;
+  transform: none;
+}
+:root:not([data-theme="dark"]) .stat-card::after {
+  display: none;
+}
+:root:not([data-theme="dark"]) .welcome-banner {
+  background: #f7f7f5;
+  border: 1px solid #e9e9e7;
+  border-radius: 12px;
+  box-shadow: none;
+}
+:root:not([data-theme="dark"]) .ai-card {
+  background: #f7f7f5;
+  border: 1px solid #e9e9e7;
+  border-radius: 12px;
+  box-shadow: none;
+}
+:root:not([data-theme="dark"]) .topbar {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: 1px solid #e9e9e7;
+}
+:root:not([data-theme="dark"]) .sidebar {
+  background: #ffffff;
+  border-right: 1px solid #e9e9e7;
+  box-shadow: none;
+}
+:root:not([data-theme="dark"]) .sidebar .nav {
+  border-radius: 8px;
+  color: #37352f;
+  font-weight: 500;
+}
+:root:not([data-theme="dark"]) .sidebar .nav:hover {
+  background: #efefed;
+  color: #37352f;
+  transform: none;
+}
+:root:not([data-theme="dark"]) .sidebar .nav.active {
+  background: var(--accent);
+  color: #ffffff;
+  box-shadow: none;
+  font-weight: 600;
+}
+:root:not([data-theme="dark"]) .secondary,
+:root:not([data-theme="dark"]) button.secondary {
+  background: #ffffff;
+  color: #37352f;
+  border: 1px solid #dfdfdc;
+  border-radius: 8px;
+  box-shadow: none;
+}
+:root:not([data-theme="dark"]) .secondary:hover:not(:disabled) {
+  background: #f7f7f5;
+  border-color: #c9c9c5;
+}
+:root:not([data-theme="dark"]) input,
+:root:not([data-theme="dark"]) select,
+:root:not([data-theme="dark"]) textarea {
+  border: 1px solid #dfdfdc;
+  border-radius: 8px;
+  background: #ffffff;
+}
+:root:not([data-theme="dark"]) input:focus,
+:root:not([data-theme="dark"]) select:focus,
+:root:not([data-theme="dark"]) textarea:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+/* Neutral grays for secondary text, like a note-taking workspace. */
+:root:not([data-theme="dark"]) {
+  --muted: #787774;
+}
+:root:not([data-theme="dark"]) .muted,
+:root:not([data-theme="dark"]) .panel > p:not([class]),
+:root:not([data-theme="dark"]) .sidebar .nav-label {
+  color: #787774;
+}
+:root:not([data-theme="dark"]) .sidebar .nav-label {
+  color: #9b9a97;
+}
+:root:not([data-theme="dark"]) .sidebar .nav:hover {
+  background: #efefed;
+}
+
+/* Notion-like neutral section headers in the sidebar (light theme). */
+:root:not([data-theme="dark"]) .sidebar .nav-label.nav-toggle {
+  background: #f7f7f5;
+  border: 1px solid #e9e9e7;
+  border-left: 3px solid #d3d3cf;
+  color: #787774;
+  box-shadow: none;
+}
+
+/* Slightly less rounded banners and notices (light theme). */
+:root:not([data-theme="dark"]) .welcome-banner,
+:root:not([data-theme="dark"]) .updates-banner,
+:root:not([data-theme="dark"]) .ai-card,
+:root:not([data-theme="dark"]) .consent-note,
+:root:not([data-theme="dark"]) .ai-autofill-bar,
+:root:not([data-theme="dark"]) .notice,
+:root:not([data-theme="dark"]) .hint {
+  border-radius: 8px;
+}

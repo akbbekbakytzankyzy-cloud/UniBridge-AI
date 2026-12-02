@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "./api.js";
 import { useI18n } from "./i18n.jsx";
 
@@ -131,7 +132,7 @@ function AutofillDialog({ profile, onClose, onApplied }) {
   }
 
   const cloudChosen = provider === "cloud";
-  return (
+  return createPortal(
     <div className="modal-backdrop" onClick={onClose}>
       <section
         className="modal autofill"
@@ -237,5 +238,5 @@ function AutofillDialog({ profile, onClose, onApplied }) {
         )}
       </section>
     </div>
-  );
+  , document.body);
 }

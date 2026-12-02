@@ -819,12 +819,18 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
           >
             <Icon name="help" size={18} />
           </button>
-          {onClose && (
-            <button type="button" className="icon-btn" aria-label={t("Close assistant")} onClick={onClose}>
-              ×
-            </button>
-          )}
         </div>
+        {onClose && (
+          <button
+            type="button"
+            className="assistant-close"
+            aria-label={t("Close assistant")}
+            title={t("Close assistant")}
+            onClick={onClose}
+          >
+            ×
+          </button>
+        )}
       </header>
 
       {settingsOpen && (

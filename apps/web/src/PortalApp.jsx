@@ -42,7 +42,7 @@ const externalLinks = [
     description: "University news, information and resources.",
   },
 ];
-function Brand() {
+function Brand({ caption = "DIGITAL CAMPUS" }) {
   return (
     <div className="brand">
       <span className="brand-symbol">
@@ -54,7 +54,7 @@ function Brand() {
       </span>
       <div>
         UniBridge<span className="brand-ai">AI</span>
-        <small>DIGITAL CAMPUS</small>
+        <small>{caption}</small>
       </div>
     </div>
   );
@@ -795,16 +795,35 @@ export default function PortalApp() {
         />
       </>
     );
+  const navToggleLabel = sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar";
+  function toggleNav() {
+    if (window.matchMedia("(max-width: 900px)").matches) {
+      setMenu(!menu);
+      return;
+    }
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    try {
+      localStorage.setItem("ub-sidebar-collapsed", String(next));
+    } catch {
+      // The collapsed state still works until this page is closed.
+    }
+  }
   return (
     <div className={"shell" + (assistantOpen ? " assistant-open" : "") + (sidebarCollapsed ? " sidebar-collapsed" : "")}>
       <aside className={"sidebar " + (menu ? "is-open" : "") + (sidebarCollapsed ? " is-collapsed" : "")}>
-        <Brand />
-        <div className="institution">
-          <span className="institution-mark">A</span>
-          <div>
-            <strong>Astana IT University</strong>
-            <small>{t("Digital campus")}</small>
-          </div>
+        <div className="sidebar-head">
+          <button
+            type="button"
+            className="icon-button sidebar-toggle"
+            aria-label={t(navToggleLabel)}
+            aria-expanded={!sidebarCollapsed}
+            title={t(navToggleLabel)}
+            onClick={toggleNav}
+          >
+            <Icon name="menu" />
+          </button>
+          <Brand caption="DIGITAL CAMPUS · AITU" />
         </div>
         <nav aria-label={t("Main navigation")}>
           {groups.map((g) => {
@@ -922,23 +941,12 @@ export default function PortalApp() {
       <div className="main-column">
         <header className="topbar">
           <button
-            className="icon-button menu-toggle"
-            aria-label={t(window.matchMedia("(max-width: 900px)").matches ? "Toggle navigation" : sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar")}
-            aria-expanded={window.matchMedia("(max-width: 900px)").matches ? menu : !sidebarCollapsed}
-            title={t(window.matchMedia("(max-width: 900px)").matches ? "Toggle navigation" : sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar")}
-            onClick={() => {
-              if (window.matchMedia("(max-width: 900px)").matches) {
-                setMenu(!menu);
-                return;
-              }
-              const next = !sidebarCollapsed;
-              setSidebarCollapsed(next);
-              try {
-                localStorage.setItem("ub-sidebar-collapsed", String(next));
-              } catch {
-                // The collapsed state still works until this page is closed.
-              }
-            }}
+            type="button"
+            className="icon-button menu-toggle topbar-toggle"
+            aria-label={t("Toggle navigation")}
+            aria-expanded={menu}
+            title={t("Toggle navigation")}
+            onClick={toggleNav}
           >
             <Icon name="menu" />
           </button>
@@ -1057,16 +1065,17 @@ export default function PortalApp() {
           </footer>
         </main>
       </div>
-      <button
-        type="button"
-        className="assistant-fab"
-        aria-expanded={assistantOpen}
-        aria-controls="assistant-panel"
-        onClick={() => setAssistantOpen((open) => !open)}
-      >
-        <Icon name="ai" size={20} />
-        <span>{t(assistantOpen ? "Hide assistant" : "Assistant")}</span>
-      </button>
+      {!assistantOpen && (
+        <button
+          type="button"
+          className="assistant-fab"
+          aria-controls="assistant-panel"
+          onClick={() => setAssistantOpen(true)}
+        >
+          <Icon name="ai" size={20} />
+          <span>{t("Assistant")}</span>
+        </button>
+      )}
       <aside
         id="assistant-panel"
         className="assistant-drawer"
