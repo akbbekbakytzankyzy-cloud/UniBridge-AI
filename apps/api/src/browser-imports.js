@@ -138,6 +138,39 @@ export function duCsv(content) {
 
 export function browserImportsRouter(pool, { ai, roles = roleModels() } = {}) {
   const router = Router();
+  // Text the teacher copied from a page they opened themselves. It is saved as a
+  // snapshot for review; nothing reaches the profile until it is accepted and confirmed.
+  const KNOWN_PASTE_SOURCES = {
+    du: "https://du.astanait.edu.kz/",
+    lms: "https://lms.astanait.edu.kz/",
+    mydu: "https://my-du.astanait.edu.kz/",
+  };
+  router.post("/paste", rateLimit({ windowMs: 60000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false }), async (req, res) => {
+    const v = z
+      .object({
+        source: z.enum(["du", "lms", "mydu", "other"]),
+        sourceUrl: z.string().trim().max(2000).optional(),
+        content: z.string().trim().min(20).max(300000),
+      })
+      .strict()
+      .parse(req.body);
+    let sourceUrl = KNOWN_PASTE_SOURCES[v.source];
+    if (v.source === "other") {
+      try {
+        sourceUrl = cleanSource(v.sourceUrl || "");
+      } catch (error) {
+        return res.status(400).json({ error: error.message });
+      }
+      const host = new URL(sourceUrl).hostname;
+      if (!(await ownerAllowsSource(pool, req.user.id, host)))
+        return res.status(403).json({ error: "Attach this website in Link attachment first." });
+    }
+    const { rows } = await pool.query(
+      "INSERT INTO browser_imports(user_id,source_url,content) VALUES($1,$2,$3) RETURNING id,status,created_at",
+      [req.user.id, sourceUrl, v.content],
+    );
+    res.status(201).json({ import: rows[0] });
+  });
   router.post(
     "/code",
     rateLimit({ windowMs: 60000, limit: 5 }),
