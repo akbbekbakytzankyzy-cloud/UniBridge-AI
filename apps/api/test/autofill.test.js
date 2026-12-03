@@ -91,4 +91,25 @@ test("autofill suggests only empty, confirmed-sourced values and never overwrite
   const { rows: failed } = await db.query("SELECT source,model,status FROM autofill_events WHERE owner_id=$1 AND action='lookup' AND status='failed'", [uid]);
   assert.equal(failed.length, 1);
   assert.equal(failed[0].source, "Ollama");
+
+  // The website can suggest from explicit text with no selected stored sources.
+  reply = { suggestions: [
+    { field: "position", value: "Lecturer", source: "[TEXT]", reason: "stated" },
+    { field: "degree", value: "Invented degree", source: "[TEXT]", reason: "not stated" },
+  ] };
+  const pasted = await call("/autofill/profile/suggest", { sources: [], sourceText: "Position: Lecturer" });
+  assert.equal(pasted.status, 200);
+  assert.deepEqual(pasted.body.suggestions.map((s) => s.value), ["Lecturer"]);
+  assert.match(prompts.at(-1).user, /\[TEXT\] Position: Lecturer/);
+  assert.doesNotMatch(prompts.at(-1).user, /Smart Campus|Master of Computing/);
+  assert.equal((await db.query("SELECT details FROM faculty_profiles WHERE user_id=$1", [uid])).rows[0].details.position, undefined);
+  assert.equal((await call("/autofill/profile/suggest", { sources: [], sourceText: "x".repeat(12001) })).status, 400);
+
+  // Every offered source key must also be accepted by the suggestion endpoint.
+  await db.query("INSERT INTO browser_imports(user_id,source_url,content,status) VALUES($1,'https://university.example/profile','Position: Lecturer','accepted')", [uid]);
+  const options = await fetch(base + "/autofill/options", { headers: { Cookie: cookie } }).then((r) => r.json());
+  assert.ok(options.sources.some((s) => s.key === "import:other"));
+  const custom = await call("/autofill/profile/suggest", { sources: ["import:other"] });
+  assert.equal(custom.status, 200);
+  assert.match(prompts.at(-1).user, /Position: Lecturer/);
 });

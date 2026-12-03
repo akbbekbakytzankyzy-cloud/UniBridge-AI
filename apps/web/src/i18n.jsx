@@ -7,6 +7,9 @@ const LOCALES = { en: "en-US", ru: "ru-RU", kk: "kk-KZ" };
 // instead of mixing browser auto-translation with app-owned labels.
 const messages = {
   ru: {
+    "Academic profile text": "Текст академического профиля",
+    "Paste text from your academic profile or CV here. No desktop app is needed. Include only information you want to use; do not paste passwords or private HR data.": "Вставьте текст своего академического профиля или резюме. Программа для компьютера не нужна. Укажите только сведения для автозаполнения, без паролей и конфиденциальных кадровых данных.",
+    "Paste academic text above or accept an imported page in Link attachment to enable autofill.": "Чтобы запустить автозаполнение, вставьте академический текст выше или подтвердите импорт страницы в разделе «Привязка ссылок».",
     Language: "Язык",
     WORKSPACE: "РАБОЧЕЕ ПРОСТРАНСТВО",
     ACADEMICS: "УЧЁБА",
@@ -661,6 +664,9 @@ const messages = {
     "Sources: ORCID (public works) · Scopus: not connected · LinkedIn: not connected": "Источники: ORCID (открытые работы) · Scopus: не подключён · LinkedIn: не подключён",
   },
   kk: {
+    "Academic profile text": "Академиялық профиль мәтіні",
+    "Paste text from your academic profile or CV here. No desktop app is needed. Include only information you want to use; do not paste passwords or private HR data.": "Академиялық профиліңіздің немесе түйіндемеңіздің мәтінін енгізіңіз. Компьютерлік қолданба қажет емес. Тек автотолтыруға қажет мәліметтерді енгізіңіз, құпиясөздер мен құпия кадрлық деректерді қоспаңыз.",
+    "Paste academic text above or accept an imported page in Link attachment to enable autofill.": "Автотолтыруды бастау үшін жоғарыға академиялық мәтін енгізіңіз немесе «Сілтемелерді байланыстыру» бөлімінде импортталған бетті растаңыз.",
     Language: "Тіл",
     WORKSPACE: "ЖҰМЫС АЙМАҒЫ",
     ACADEMICS: "ОҚУ",

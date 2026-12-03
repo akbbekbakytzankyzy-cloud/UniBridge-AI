@@ -35,6 +35,7 @@ function AutofillDialog({ profile, onClose, onApplied }) {
   const [options, setOptions] = useState(null);
   const [chosen, setChosen] = useState(new Set());
   const [consent, setConsent] = useState(false);
+  const [sourceText, setSourceText] = useState("");
   const [items, setItems] = useState([]);
   const [picked, setPicked] = useState({});
   const [used, setUsed] = useState(null);
@@ -70,6 +71,7 @@ function AutofillDialog({ profile, onClose, onApplied }) {
     try {
       const r = await api("/autofill/profile/suggest", {
         sources: [...chosen],
+        sourceText: sourceText.trim(),
         cloudConsent: cloudOffered && consent,
       });
       setItems(r.suggestions || []);
@@ -152,6 +154,17 @@ function AutofillDialog({ profile, onClose, onApplied }) {
                 </label>
               ))}
             </fieldset>
+            <label>
+              {t("Academic profile text")}
+              <textarea rows={6} maxLength={12000} value={sourceText} disabled={busy}
+                onChange={(e) => setSourceText(e.target.value)} />
+            </label>
+            <p className="muted">
+              {t("Paste text from your academic profile or CV here. No desktop app is needed. Include only information you want to use; do not paste passwords or private HR data.")}
+            </p>
+            {!chosen.size && !sourceText.trim() && (
+              <p role="status">{t("Paste academic text above or accept an imported page in Link attachment to enable autofill.")}</p>
+            )}
             {cloudOffered && (
               <label className="inline-check">
                 <input
@@ -170,7 +183,7 @@ function AutofillDialog({ profile, onClose, onApplied }) {
             </small>
             <button
               type="button"
-              disabled={busy || !chosen.size}
+              disabled={busy || (!chosen.size && !sourceText.trim())}
               onClick={findValues}
             >
               {t(busy && !items.length ? "Working…" : "Find values")}

@@ -12,7 +12,7 @@ const SUGGESTABLE = ["name_latin", "department", "position", "degree", "degree_f
 // Sources the owner can tick. "import:<group>" uses accepted snapshots from that platform.
 export const AUTOFILL_SOURCES = [
   "profile_ids", "publications", "drafts",
-  ...Object.keys(IMPORT_SOURCE_LABELS).filter((g) => g !== "other").map((g) => `import:${g}`),
+  ...Object.keys(IMPORT_SOURCE_LABELS).map((g) => `import:${g}`),
 ];
 const SOURCE_NAMES = {
   profile_ids: "ORCID / OpenAlex IDs in my profile",
@@ -53,7 +53,8 @@ Rules:
 - Never suggest a field that is already filled.`;
 
 const bodySchema = z.object({
-  sources: z.array(z.enum(AUTOFILL_SOURCES)).min(1).max(20).optional(),
+  sources: z.array(z.enum(AUTOFILL_SOURCES)).max(20).optional(),
+  sourceText: z.string().trim().max(12000).optional(),
   cloudConsent: z.boolean().optional(),
 }).strict();
 
@@ -141,7 +142,11 @@ export function autofillRouter({ pool, ai, roles = roleModels() }) {
       return res.status(400).json({ error: "Invalid autofill request." });
     }
     const sources = input.sources || ["profile_ids", "publications", "drafts"];
-    const { details, empty, confirmed } = await gather(req.user.id, sources);
+    const gathered = await gather(req.user.id, sources);
+    const { details, empty } = gathered;
+    // Explicitly supplied academic text works in the web app without a desktop
+    // snapshot. It is request-scoped, never persisted as an accepted import.
+    const confirmed = [gathered.confirmed, input.sourceText ? `[TEXT] ${input.sourceText}` : ""].filter(Boolean).join("\n");
     if (!empty.length) {
       await recordLookup(req.user.id, {}, [], "not_found");
       return res.json({ suggestions: [], note: "All autofillable fields are already filled." });
