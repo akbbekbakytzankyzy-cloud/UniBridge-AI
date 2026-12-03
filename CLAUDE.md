@@ -20,6 +20,7 @@ This file records current architecture and working conventions. Verify live depl
 - `feature/autofill-and-ui` contains the combined colleague work and UI improvements from merge `26b9082`; it is the integration branch for this work.
 - `feature/import-review-summary` and `feature/orcid-import-grounded-chat` are historical inputs. `wip/profile-from-files` is unfinished; do not merge it without review.
 - Pushing code runs CI but does not deploy the VPS. Version tags trigger the desktop release workflow. Make a release only when the owner asks.
+- Owner preference recorded 3 December 2026: deliver website updates to the ON1X site without creating a desktop release. Keep the shared React changes in Git so a later Windows/macOS release can include them, but create no release tag or installers until the owner explicitly requests one.
 - The ON1X VPS was manually updated from the integration branch on 3 December 2026; migrations reached `018`. Check the live commit before assuming later pushes are deployed.
 
 ## Data and migrations
