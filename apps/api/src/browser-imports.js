@@ -313,6 +313,30 @@ export function browserImportsRouter(pool, { ai, roles = roleModels() } = {}) {
     res.json({ fields });
   });
 
+  router.post("/file", rateLimit({ windowMs: 60000, limit: 10 }), async (req, res) => {
+    const input = z
+      .object({
+        version: z.literal(1),
+        sourceUrl: z.string().max(2000),
+        capturedAt: z.iso.datetime().optional(),
+        content: z.string().trim().min(1).max(30000),
+      })
+      .strict()
+      .parse(req.body);
+    let source;
+    try {
+      source = parseSourceUrl(input.sourceUrl);
+    } catch {
+      return res.status(400).json({ error: "Unsupported source" });
+    }
+    if (!await ownerAllowsSource(pool, req.user.id, source.hostname))
+      return res.status(400).json({ error: "Attach this source before importing a page" });
+    const { rows } = await pool.query(
+      "INSERT INTO browser_imports(user_id,source_url,content) VALUES($1,$2,$3) RETURNING id",
+      [req.user.id, source.sourceUrl, input.content],
+    );
+    res.status(201).json({ id: rows[0].id, status: "pending_review" });
+  });
   router.post("/:id/accept", async (req, res) => {
     const { rows } = await pool.query(
       "UPDATE browser_imports SET status='accepted' WHERE id=$1 AND user_id=$2 RETURNING id",
