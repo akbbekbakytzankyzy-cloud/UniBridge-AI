@@ -1,6 +1,6 @@
 # UniBridgeAI
 
-An independent digital university platform: learning, academic records, faculty profiles, research and campus services in one role-aware workspace. React + Express + PostgreSQL/pgvector, with a Windows/macOS Tauri shell scaffold. Local chat is connected through Ollama; document retrieval and research agents are not connected yet.
+An independent digital university platform: learning, academic records, faculty profiles, research and campus services in one role-aware workspace. React + Express + PostgreSQL/pgvector, with a Windows/macOS Tauri shell. OpenRouter is the primary AI provider when configured; Ollama on the API server is the fallback. Automatic social-network scraping and semantic document retrieval are not connected.
 
 ## Implemented
 
@@ -11,6 +11,10 @@ An independent digital university platform: learning, academic records, faculty 
 - Shared field schema, revision conflict detection, ordered database migrations and integration tests.
 
 Student accounts have their own dashboard, courses, contact profile and private request drafts. Students cannot access faculty data. Timetable and academic-record readers are prepared; scheduling/grade-entry editors, study plans, registration, advising and library workflows remain future work. DU and LMS are references only, not API dependencies. See `docs/UNIVERSITY_PORTAL.md` for verified scope.
+
+## Download the desktop app
+
+**https://github.com/akbbekbakytzankyzy-cloud/UniBridge-AI/releases/latest** — Windows installer and macOS (Apple Silicon) disk image. The installed app updates itself from new releases. See `docs/DESKTOP.md`.
 
 ## Quick local preview (no Docker)
 
@@ -43,7 +47,11 @@ On macOS, copy `.env.example` to `.env`, replace both example password occurrenc
 
 ## User workflow
 
-Sign in as a teacher, save My profile, add publications and generate a department form. Downloads are snapshots of saved values. Templates are UniBridgeAI drafts; compatibility with DU/my.du is not claimed. No attached dataset is imported automatically.
+An administrator creates a teacher account. On first sign-in, the guide opens automatically. The teacher can save My profile and attach academic/work sites in **Link attachment**. A site link records a source for review; it does not save credentials or establish a live integration. The Windows desktop shell can capture an open page after a native confirmation; imported content stays in a review queue until accepted. OneDrive sync requires separate server configuration and authorization.
+
+**Data access** controls saved permissions for academic-record questions, public ORCID updates and OpenAlex discovery. OpenAlex search also asks for confirmation on each query and presents author/publication candidates for review. New public ORCID works are checked in the background after opt-in and appear as suggestions on the dashboard. Nothing is added to publications automatically. The teacher can approve, dismiss or revoke access. The assistant uses read-only tools for saved records and prefers OpenRouter; without consent for record data it uses Ollama. General web search, LinkedIn/ResearchGate live APIs and automatic account discovery are not implemented.
+
+Department-form downloads are snapshots of saved values. Templates are UniBridgeAI drafts; compatibility with DU/my.du is not claimed.
 
 ## Checks
 
@@ -56,7 +64,18 @@ Tests create disposable embedded PostgreSQL databases with pgvector. They exerci
 
 ## Desktop and deployment
 
-Tauri targets Windows/macOS. Install its platform prerequisites, start the development servers and run `npm run desktop:dev -w apps/web`. Native installers are not built yet. Production loads a hosted HTTPS UI; replace the intentionally invalid production URL in `apps/web/src-tauri/tauri.conf.json`. Serve `/api` on that same origin and set APP_ORIGIN and NODE_ENV=production. Database credentials stay on the server.
+The desktop app bundles the local server, embedded database and web UI; installers and signed updates are published by `.github/workflows/release.yml` when a `v*` tag is pushed. See `docs/DESKTOP.md`. A shared server deployment still serves `/api` and the UI on one HTTPS origin with APP_ORIGIN and NODE_ENV=production.
+
+The shared deployment runs on the ON1X Cloud VPS:
+
+- Website: <https://201.24.201.50/>; API health: <https://201.24.201.50/api/health>.
+- Administration: SSH as `root` with an authorized private key. Access must be granted to each administrator separately; no credentials are stored in Git.
+- Services: Nginx serves the web build and proxies `/api/` to the local Node.js API. PostgreSQL 17 with pgvector runs in Docker on loopback; Ollama runs on the VPS for local AI.
+- Deployment: pushing code runs CI, but does not deploy the VPS. Version tags trigger the desktop installer workflow. Server secrets are kept in `/opt/unibridge/.env`.
+
+The site and API were updated manually on 3 December 2026 from the integration branch, with database migrations through `018`. This did not create a desktop installer release; new desktop page-capture permissions require a later desktop build.
+
+The former PS Cloud test deployment was removed from its provider dashboard on 2 December 2026. Current web and desktop source does not call it. See [`docs/SERVER_DEPLOYMENT_STATUS.md`](docs/SERVER_DEPLOYMENT_STATUS.md) for migration details and verification.
 
 ## Documentation
 
