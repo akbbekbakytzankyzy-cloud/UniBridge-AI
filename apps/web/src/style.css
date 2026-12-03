@@ -6688,3 +6688,29 @@ a:focus-visible {
   .scholarly-discovery-results > .panel a,
   .scholarly-discovery-results > .panel button { margin-top: 8px; }
 }
+
+/* ---- Fixes from testing: quick access tiles and phone layout ---- */
+.quick-grid {
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+}
+.quick-item {
+  min-width: 0;
+}
+.quick-item span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .assistant-fab {
+    right: 16px;
+    bottom: 16px;
+    padding: 12px;
+  }
+  .assistant-fab span {
+    display: none;
+  }
+  .savebar,
+  .task-actions {
+    margin-bottom: 76px;
+  }
+}

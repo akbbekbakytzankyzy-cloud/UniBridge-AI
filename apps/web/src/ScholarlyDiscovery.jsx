@@ -43,22 +43,26 @@ export default function ScholarlyDiscovery({ initialOrcid = "", onAdded }) {
     }
   }
 
+  // Consent given for a name search also covers choosing one author from its results.
+  const [authorConsent, setAuthorConsent] = useState(false);
+
   function selectSearch(kind, nextValue = "") {
     setSearchBy(kind);
     setValue(nextValue);
-    setAllowLookup(false);
     setResult(null);
     setError("");
     setNotice("");
+    if (kind === "author_id" && authorConsent && granted) {
+      runSearch(kind, nextValue.trim());
+      return;
+    }
+    setAllowLookup(false);
   }
 
-  async function search(event) {
-    event.preventDefault();
-    const input = value.trim();
-    if (!granted || !allowLookup) return;
-    if ((searchBy === "name" && input.length < 3) ||
-        (searchBy === "orcid" && !ORCID.test(input)) ||
-        (searchBy === "author_id" && !AUTHOR_ID.test(input))) {
+  async function runSearch(kind, input) {
+    if ((kind === "name" && input.length < 3) ||
+        (kind === "orcid" && !ORCID.test(input)) ||
+        (kind === "author_id" && !AUTHOR_ID.test(input))) {
       setError(t("Enter a name, ORCID iD or OpenAlex author ID in the selected format."));
       return;
     }
@@ -66,10 +70,9 @@ export default function ScholarlyDiscovery({ initialOrcid = "", onAdded }) {
     setError("");
     setNotice("");
     setResult(null);
-    setAllowLookup(false); // Every network search needs a fresh, explicit choice.
     try {
       setResult(await api("/faculty/publications/discover", {
-        searchBy,
+        searchBy: kind,
         value: input,
         allowPublicLookup: true,
       }));
@@ -79,6 +82,14 @@ export default function ScholarlyDiscovery({ initialOrcid = "", onAdded }) {
     } finally {
       setBusy("");
     }
+  }
+
+  async function search(event) {
+    event.preventDefault();
+    if (!granted || !allowLookup) return;
+    setAuthorConsent(searchBy === "name");
+    setAllowLookup(false); // Every new name search needs a fresh, explicit choice.
+    await runSearch(searchBy, value.trim());
   }
 
   async function addWork(work) {

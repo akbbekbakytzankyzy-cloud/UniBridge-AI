@@ -98,7 +98,7 @@ export async function discoverOpenAlex(input, fetcher = fetch) {
       ? `authorships.author.orcid:${input.value}`
       : `authorships.author.id:${input.value}`);
     url.searchParams.set("per_page", String(WORK_LIMIT));
-    url.searchParams.set("sort", "-publication_date");
+    url.searchParams.set("sort", "publication_date:desc");
     url.searchParams.set("select", "id,doi,display_name,publication_year,primary_location,authorships");
   }
   const body = await getResults(url, fetcher);
