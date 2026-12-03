@@ -24,7 +24,11 @@ async function getJson(url, fetcher) {
     redirect: "error",
     signal: AbortSignal.timeout(8000),
   });
-  if (!response.ok) throw new Error(`OpenAlex returned HTTP ${response.status}`);
+  if (!response.ok) {
+    const error = new Error(`OpenAlex returned HTTP ${response.status}`);
+    error.upstreamStatus = response.status;
+    throw error;
+  }
   return response.json();
 }
 

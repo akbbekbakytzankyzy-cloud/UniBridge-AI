@@ -18,6 +18,8 @@ import { z } from "zod";
 import { facultyRouter } from "./faculty.js";
 import { portalRouter } from "./portal.js";
 import { teachingRouter } from "./teaching.js";
+import { profileFilesRouter } from "./profile-files.js";
+import { documentImportsRouter } from "./document-imports.js";
 import { duImportRouter } from "./du-import.js";
 import {
   onedriveCallbackRouter,
@@ -242,6 +244,7 @@ export async function createApp(
   app.use("/api/ai", aiRouter({ ...ai, pool, aiClient }));
   app.use("/api/university-accounts", universityAccountsRouter(pool));
   app.use("/api/source-links", sourceLinksRouter(pool));
+  app.use("/api/document-imports", documentImportsRouter(pool));
   app.use("/api/extraction", extractionRouter({ pool, ai: aiClient }));
   app.use("/api/autofill", autofillRouter({ pool, ai: aiClient }));
   app.use("/api/autofill", autofillHistoryRouter({ pool }));
@@ -250,6 +253,10 @@ export async function createApp(
   app.use("/api/faculty", facultyRouter(pool, { fetcher: scholarlyFetch }));
   app.use("/api/portal/teaching", teachingRouter(pool));
   app.use("/api/onedrive", onedriveRouter(pool, onedriveCfg));
+  app.use(
+    "/api/profile-files",
+    profileFilesRouter(pool, { fetcher: scholarlyFetch }),
+  );
   app.use("/api/du-import", duImportRouter(pool, { fetcher: scholarlyFetch }));
   app.use("/api/portal", portalRouter(pool));
   app.use("/api/tasks", tasksRouter({ pool }));

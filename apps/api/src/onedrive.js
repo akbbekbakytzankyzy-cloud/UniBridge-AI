@@ -21,7 +21,7 @@ const SCOPES = "offline_access User.Read Files.Read";
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_FILES_PER_SYNC = 100;
 const MAX_TEXT = 30000;
-export const SUPPORTED_EXTENSIONS = [".xlsx", ".csv", ".docx", ".txt", ".md"];
+export const SUPPORTED_EXTENSIONS = [".pdf", ".xlsx", ".csv", ".docx", ".txt", ".md"];
 
 export function onedriveConfig(env = process.env, overrides = {}) {
   return {
@@ -58,6 +58,23 @@ export function decrypt(cfg, value) {
 // ---------- file → text ----------
 export async function fileToText(name, buffer) {
   const ext = name.toLowerCase().slice(name.lastIndexOf("."));
+  if (ext === ".pdf") {
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const task = getDocument({ data: new Uint8Array(buffer), isEvalSupported: false, useSystemFonts: false });
+    try {
+      const document = await task.promise;
+      if (document.numPages > 50) throw new Error("Use a document with at most 50 pages.");
+      const pages = [];
+      for (let n = 1; n <= document.numPages; n++) {
+        const page = await document.getPage(n);
+        const text = await page.getTextContent();
+        pages.push(text.items.map((item) => item.str + (item.hasEOL ? "\n" : " ")).join(""));
+        page.cleanup();
+        if (pages.join("\n").length >= MAX_TEXT) break;
+      }
+      return pages.join("\n").slice(0, MAX_TEXT);
+    } finally { await task.destroy(); }
+  }
   if ([".csv", ".txt", ".md"].includes(ext)) return buffer.toString("utf8");
   if (ext === ".docx") {
     const mammoth = (await import("mammoth")).default;

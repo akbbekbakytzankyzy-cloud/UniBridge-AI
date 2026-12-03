@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "./api.js";
 import { useI18n } from "./i18n.jsx";
+import DocumentUpload from "./DocumentUpload.jsx";
+import { DraftsToConfirm } from "./BrowserImports.jsx";
 
 // "Auto-fill with AI": the owner picks the sources and whether cloud AI may read
 // them; the server picks the model. The owner reviews the suggestions and ticks what to fill.
@@ -18,7 +20,10 @@ export default function AutofillButton({ profile, dirty, onApplied, setNotice })
       {open && (
         <AutofillDialog
           profile={profile}
-          onClose={() => setOpen(false)}
+          onClose={() => {
+            setOpen(false);
+            api("/faculty/profile").then((r) => onApplied(r.profile)).catch((e) => setNotice(e.message));
+          }}
           onApplied={(next, message) => {
             onApplied(next);
             setNotice(message);
@@ -35,13 +40,13 @@ function AutofillDialog({ profile, onClose, onApplied }) {
   const [options, setOptions] = useState(null);
   const [chosen, setChosen] = useState(new Set());
   const [consent, setConsent] = useState(false);
-  const [sourceText, setSourceText] = useState("");
   const [items, setItems] = useState([]);
   const [picked, setPicked] = useState({});
   const [used, setUsed] = useState(null);
   const [info, setInfo] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [draftRevision, setDraftRevision] = useState(0);
 
   useEffect(() => {
     api("/autofill/options")
@@ -63,16 +68,15 @@ function AutofillDialog({ profile, onClose, onApplied }) {
       return next;
     });
 
-  async function findValues() {
+  async function findValues(sourceKeys = [...chosen], cloudConsent = cloudOffered && consent) {
     setBusy(true);
     setError("");
     setInfo("");
     setItems([]);
     try {
       const r = await api("/autofill/profile/suggest", {
-        sources: [...chosen],
-        sourceText: sourceText.trim(),
-        cloudConsent: cloudOffered && consent,
+        sources: sourceKeys,
+        cloudConsent,
       });
       setItems(r.suggestions || []);
       setPicked(Object.fromEntries((r.suggestions || []).map((s) => [s.field, true])));
@@ -99,8 +103,9 @@ function AutofillDialog({ profile, onClose, onApplied }) {
     setBusy(true);
     setError("");
     try {
+      const current = await api("/faculty/profile");
       const r = await api("/autofill/profile/apply", {
-        revision: profile.revision,
+        revision: current.profile.revision,
         values,
         provider: used.provider,
         model: used.model,
@@ -110,7 +115,7 @@ function AutofillDialog({ profile, onClose, onApplied }) {
         return;
       }
       onApplied(
-        { ...profile, revision: r.revision, details: r.details },
+        { ...current.profile, revision: r.revision, details: r.details },
         `${t("Filled")} ${r.applied.length} ${t("field(s) and saved your profile.")}`,
       );
     } catch (e) {
@@ -158,6 +163,15 @@ function AutofillDialog({ profile, onClose, onApplied }) {
                 </label>
               ))}
             </fieldset>
+            <DocumentUpload disabled={busy} onImported={async (_file, documentConsent) => {
+              setDraftRevision((value) => value + 1);
+              const next = await api("/autofill/options");
+              setOptions(next);
+              const keys = next.sources.map((source) => source.key);
+              setChosen(new Set(keys));
+              setConsent(documentConsent);
+              await findValues(keys, documentConsent);
+            }} />
             <label>
               {t("Academic profile text")}
               <textarea rows={6} maxLength={12000} value={sourceText} disabled={busy}
@@ -190,8 +204,8 @@ function AutofillDialog({ profile, onClose, onApplied }) {
             </small>
             <button
               type="button"
-              disabled={busy || (!chosen.size && !sourceText.trim())}
-              onClick={findValues}
+              disabled={busy || !chosen.size}
+              onClick={() => findValues()}
             >
               {t(busy && !items.length ? "Working…" : "Find values")}
             </button>
@@ -227,6 +241,7 @@ function AutofillDialog({ profile, onClose, onApplied }) {
             {t("Fill selected fields")}
           </button>
         )}
+        <DraftsToConfirm key={draftRevision} />
       </section>
     </div>
   , document.body);

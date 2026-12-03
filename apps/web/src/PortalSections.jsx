@@ -664,6 +664,8 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState("");
   const threadRef = useRef(null);
+  const requestRef = useRef(null);
+  useEffect(() => () => requestRef.current?.abort(), []);
   // The server picks the model. Records stay local until the owner consents
   // to sending the selected data to OpenRouter.
   const cloud = Boolean(connection?.cloud?.available);
@@ -720,6 +722,8 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
     setBusy(true);
     setElapsed(0);
     setError("");
+    const request = new AbortController();
+    requestRef.current = request;
     try {
       const data = await api("/ai/chat", {
         messages: context,
@@ -729,7 +733,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
         grounding: grounded ? "tools" : "none",
         cloudConsent: cloudConsent || undefined,
         context: page || undefined,
-      });
+      }, "POST", { signal: request.signal });
       setMessages((previous) => [
         ...previous,
         { role: "user", content: question },
@@ -753,6 +757,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
       }));
       setError(err.message);
     } finally {
+      requestRef.current = null;
       setBusy(false);
     }
   }
@@ -817,7 +822,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
               <input
                 type="checkbox"
                 checked={cloudConsent}
-                disabled={locked}
+                disabled={busy}
                 onChange={(e) => setCloudConsent(e.target.checked)}
               />
               {t("Allow sending my selected data to OpenRouter for this chat")}
@@ -897,9 +902,13 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
 
       {error && (
         <p className="assistant-error" role="alert">
-          {error}
+          {t(error)}
         </p>
       )}
+      {busy && <div className="assistant-request-status" role="status">
+        <span>{t("Waiting for AI")}: {elapsed}s</span>
+        <button type="button" className="ghost" onClick={() => requestRef.current?.abort()}>{t("Cancel request")}</button>
+      </div>}
 
       <form className="composer" onSubmit={send}>
         <textarea

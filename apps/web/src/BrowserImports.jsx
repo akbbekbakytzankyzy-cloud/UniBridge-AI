@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
 import { invoke } from "@tauri-apps/api/core";
 import DuImportReview from "./DuImportReview.jsx";
+import DocumentUpload from "./DocumentUpload.jsx";
 import { useI18n } from "./i18n.jsx";
 
 const SOURCES = [
@@ -185,6 +186,7 @@ export default function BrowserImports({ onDraftsChanged }) {
   const [pasteUrl, setPasteUrl] = useState("");
   const [pasteText, setPasteText] = useState("");
   const [pasteNotice, setPasteNotice] = useState("");
+  const [notice, setNotice] = useState("");
   const load = async () => setItems((await api("/browser-imports")).imports);
   const loadSources = async () => setCustomSources((await api("/source-links")).sources);
   useEffect(() => {
@@ -229,6 +231,8 @@ export default function BrowserImports({ onDraftsChanged }) {
       setCustomUrl("");
       setCustomLabel("");
       await loadSources();
+      setPasteUrl(customUrl.trim());
+      setNotice(t("Source saved. Account authorization or a document import is still required."));
     });
   }
   function removeSource(hostname) {
@@ -254,8 +258,23 @@ export default function BrowserImports({ onDraftsChanged }) {
     }
     connect(url.href);
   }
+  async function importFile(file, input) {
+    if (!file) return;
+    await run(async () => {
+      if (file.size > 1024 * 1024) throw new Error("Import file is too large");
+      await api("/browser-imports/file", JSON.parse(await file.text()));
+      await load();
+      setNotice(t("Import saved. Review the text below and accept it before extracting records or autofilling your profile."));
+      input.value = "";
+    });
+  }
   return (
     <section className="panel link-attachment-section">
+      <DocumentUpload disabled={busy} onImported={async () => { await load(); onDraftsChanged?.(); }} />
+      {notice && <p className="notice" role="status">{notice}</p>}
+      <details><summary>{t("Import a browser extension snapshot")}</summary>
+        <label>{t("Snapshot JSON file")}<input type="file" accept=".json,application/json" disabled={busy} onChange={(e) => importFile(e.target.files?.[0], e.target)} /></label>
+      </details>
       <div className="link-attachment-section-head"><div>
         <span className="eyebrow">{t("ACADEMIC AND PROFESSIONAL")}</span>
         <h2>{t("Import pages from your sources")}</h2>

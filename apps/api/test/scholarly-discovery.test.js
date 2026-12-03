@@ -80,6 +80,7 @@ test("opt-in scholarly discovery returns public candidates without changing publ
   const scholarlyFetch = async (url) => {
     if (offline) throw new Error("network down");
     const requested = new URL(url);
+    if (requested.pathname === "/works") assert.equal(requested.searchParams.get("sort"), "publication_date:desc");
     assert.equal(requested.hostname, "api.openalex.org");
     lookedUp.push(requested);
     if (requested.pathname === "/authors") return Response.json(authorResults);

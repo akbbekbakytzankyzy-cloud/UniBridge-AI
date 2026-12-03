@@ -4,6 +4,7 @@ import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { importPublications } from "./scholarly.js";
 import { discoverOpenAlex, fetchOpenAlexWorkById } from "./scholarly-discovery.js";
+import { publicationResourcesRouter } from "./publication-resources.js";
 export const profileSchema = JSON.parse(
   readFileSync(
     new URL("../../../schema/profile_schema.json", import.meta.url),
@@ -117,6 +118,7 @@ export function facultyRouter(pool, { fetcher = fetch } = {}) {
       : res.status(403).json({ error: "Faculty access required" }),
   );
   router.get("/schema", (req, res) => res.json(profileSchema));
+  router.use("/publications", publicationResourcesRouter(pool));
   router.get("/profile", async (req, res) => {
     const { rows } = await pool.query(
       "SELECT details,education,training,awards,employment,projects,materials,revision,updated_at FROM faculty_profiles WHERE user_id=$1",
@@ -189,8 +191,14 @@ export function facultyRouter(pool, { fetcher = fetch } = {}) {
     let found;
     try {
       found = await discoverOpenAlex(input, fetcher);
-    } catch {
-      return res.status(503).json({ error: "OpenAlex is unavailable. Try again later." });
+    } catch (error) {
+      const status = error.upstreamStatus;
+      const message = status === 429 ? "OpenAlex request limit reached. Please retry shortly."
+        : status === 400 ? "OpenAlex rejected the search parameters. Please report this search."
+        : status === 401 || status === 403 ? "OpenAlex denied this request. The server access configuration needs checking."
+        : error.name === "TimeoutError" || error.name === "AbortError" ? "OpenAlex did not respond in time. Please retry."
+        : "OpenAlex is unavailable. Try again later.";
+      return res.status(status === 429 ? 429 : 503).json({ error: message });
     }
     if (found.publications.length) {
       const { rows } = await pool.query(

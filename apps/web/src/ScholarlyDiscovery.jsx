@@ -122,6 +122,21 @@ export default function ScholarlyDiscovery({ initialOrcid = "", onAdded }) {
     }
   }
 
+  async function chooseAuthor(author) {
+    setSearchBy("author_id");
+    setValue(author.id);
+    setBusy("search");
+    setError("");
+    setNotice("");
+    setResult(null);
+    try {
+      setResult(await api("/faculty/publications/discover", {
+        searchBy: "author_id", value: author.id, allowPublicLookup: true,
+      }));
+    } catch (e) { setError(e.message); }
+    finally { setBusy(""); }
+  }
+
   const placeholder = searchBy === "orcid" ? "0000-0000-0000-0000"
     : searchBy === "author_id" ? "A1234567890" : t("Professor's full name");
   const authors = result?.authors || [];
@@ -186,8 +201,8 @@ export default function ScholarlyDiscovery({ initialOrcid = "", onAdded }) {
                       .filter(Boolean).join(" · ")}
                   </p>
                   <a href={author.source_url} target="_blank" rel="noopener noreferrer">{t("View author in OpenAlex")}</a>{" "}
-                  <button type="button" className="secondary" onClick={() => selectSearch("author_id", author.id)}>
-                    {t("Choose this author")}
+                  <button type="button" disabled={Boolean(busy)} onClick={() => chooseAuthor(author)}>
+                    {t("View publications to import")}
                   </button>
                 </article>
               ))}
@@ -198,15 +213,15 @@ export default function ScholarlyDiscovery({ initialOrcid = "", onAdded }) {
               <h3>{t("Publication candidates")}</h3>
               {works.length === 0 && <p>{t("No public works found for this author in the first OpenAlex page.")}</p>}
               {works.map((work) => (
-                <details className="panel" key={work.id}>
-                  <summary><strong>{work.title}</strong>{work.year ? ` · ${work.year}` : ""}</summary>
+                <article className="panel" key={work.id}>
+                  <h4>{work.title}{work.year ? ` · ${work.year}` : ""}</h4>
                   <p className="muted">{[work.authors, work.venue, work.doi && `DOI: ${work.doi}`].filter(Boolean).join(" · ")}</p>
                   <p><a href={work.source_url} target="_blank" rel="noopener noreferrer">{t("View source in OpenAlex")}</a></p>
                   <p className="muted">{t("This index entry is a candidate, not proof that it belongs to you.")}</p>
                   <button type="button" disabled={Boolean(busy) || work.already_saved} onClick={() => addWork(work)}>
-                    {work.already_saved ? t("Already saved") : busy === work.id ? t("Adding…") : t("Add as unverified")}
+                    {work.already_saved ? t("Already saved") : busy === work.id ? t("Adding…") : t("Import into my publications")}
                   </button>
-                </details>
+                </article>
               ))}
             </>
           )}

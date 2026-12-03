@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
 import AutofillButton from "./AutofillDialog.jsx";
 import ScholarlyDiscovery from "./ScholarlyDiscovery.jsx";
+import PublicationResources from "./PublicationResources.jsx";
 // Publication sources that came from an import (green in the list); "manual" is not.
 const IMPORTED_SOURCES = ["orcid", "openalex", "doi", "file", "du"];
 
@@ -442,6 +443,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                     >
                       Remove publication
                     </button>
+                    <PublicationResources publication={p} />
                   </article>
                 ),
               )}

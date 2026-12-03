@@ -81,6 +81,14 @@ test("extraction makes drafts only, reports missing values and never confirms wi
   assert.equal(cert.data.date, "2024-03-12");
   assert.equal(cert.data.certificate_number, undefined);
   assert.deepEqual(cert.missing_fields, ["certificate_number"]);
+  assert.equal((await call(`/extraction/drafts/${cert.id}/confirm`)).status, 200);
+  const training = (await db.query("SELECT training FROM faculty_profiles WHERE user_id=$1", [userId])).rows[0].training;
+  assert.equal(training[0].title, cert.data.title);
+  assert.equal(training[0].completed_at, "2024-03-12");
+  assert.equal((await call(`/extraction/drafts/${cert.id}/confirm`)).status, 404);
+  const projectDraft = (await db.query("INSERT INTO extraction_drafts(user_id,source_id,record_type,data,model) VALUES($1,$2,'project',$3::jsonb,'test') RETURNING id", [userId, sourceIds.P2, JSON.stringify({ title: "Synthetic research project", start_year: 2024, end_year: 2026 })])).rows[0];
+  assert.equal((await call(`/extraction/drafts/${projectDraft.id}/confirm`)).status, 200);
+  assert.deepEqual((await db.query("SELECT projects FROM faculty_profiles WHERE user_id=$1", [userId])).rows[0].projects, [{ title: "Synthetic research project", from_year: 2024, to_year: 2026 }]);
   const material = drafts.find((d) => d.data.title === "Problem set 2");
   assert.equal(material.data.year, undefined);
   // The duplicate is kept as a warning, not as a second confirmed record.

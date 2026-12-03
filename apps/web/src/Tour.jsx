@@ -205,6 +205,7 @@ export function GuidedTour({ open, steps, navigate, onClose, onOpenFaq }) {
             ))}
           </div>
           <div className="tour-actions">
+            <button type="button" className="secondary" onClick={onClose}>{t("Skip guide")}</button>
             <button
               type="button"
               className="secondary"

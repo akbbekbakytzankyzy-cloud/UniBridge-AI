@@ -109,30 +109,39 @@ export function extractionRouter({ pool, ai, roles = roleModels() }) {
     res.json({ drafts: rows });
   });
 
-  // Confirming copies the draft into the records the user already owns.
+  // Claiming the draft and saving its destination happen in one SQL statement.
   router.post("/drafts/:id/confirm", async (req, res) => {
     const id = idParam.parse(req.params.id);
-    const { rows } = await pool.query(
-      "UPDATE extraction_drafts SET status='confirmed', decided_at=now() WHERE id=$1 AND user_id=$2 AND status='draft' RETURNING record_type,data,source_id",
-      [id, req.user.id],
-    );
+    const { rows } = await pool.query("SELECT record_type,data,source_id FROM extraction_drafts WHERE id=$1 AND user_id=$2 AND status='draft'", [id, req.user.id]);
     if (!rows[0]) return res.status(404).json({ error: "Draft not found" });
-    if (rows[0].record_type === "publication") {
-      const d = rows[0].data;
-      const { rows: sources } = await pool.query(
-        "SELECT source_url,origin FROM browser_imports WHERE id=$1 AND user_id=$2",
-        [rows[0].source_id, req.user.id],
-      );
+    const draft = rows[0], d = draft.data;
+    const claim = "WITH claimed AS (UPDATE extraction_drafts SET status='confirmed',decided_at=now() WHERE id=$1 AND user_id=$2 AND status='draft' RETURNING id) ";
+    let saved;
+    if (draft.record_type === "publication") {
+      const { rows: sources } = await pool.query("SELECT source_url,origin FROM browser_imports WHERE id=$1 AND user_id=$2", [draft.source_id, req.user.id]);
       const sourceUrl = sources[0]?.source_url || null;
       const group = sourceGroup(sourceUrl, sources[0]?.origin);
       const source = group === "orcid" ? "orcid" : ["du", "mydu"].includes(group) ? "du" : "file";
-      await pool.query(
-        `INSERT INTO publications(owner_id,title,year,doi,venue,authors,source,external_id,source_url,imported_at)
-         VALUES($1,$2,$3,$4,$5,'',$6,NULL,$7,now()) ON CONFLICT DO NOTHING`,
-        [req.user.id, String(d.title || "").slice(0, 500), d.year ?? null, d.doi ?? null,
-          String(d.venue || "").slice(0, 300), source, sourceUrl],
-      );
+      saved = await pool.query(claim + ", inserted AS (INSERT INTO publications(owner_id,title,year,doi,venue,authors,source,source_url,imported_at) SELECT $2,$3,$4,$5,$6,'',$7,$8,now() FROM claimed ON CONFLICT DO NOTHING RETURNING id) SELECT id FROM claimed",
+        [id, req.user.id, String(d.title || "").slice(0,500), d.year ?? null, d.doi ?? null, String(d.venue || "").slice(0,300), source, sourceUrl]);
+    } else if (["project", "certificate", "material"].includes(draft.record_type)) {
+      const collection = { project: "projects", certificate: "training", material: "materials" }[draft.record_type];
+      const entry = { title: String(d.title || "").slice(0,300) };
+      if (draft.record_type === "project") {
+        if (Number.isInteger(d.start_year)) entry.from_year = d.start_year;
+        if (Number.isInteger(d.end_year)) entry.to_year = d.end_year;
+        if (d.budget) entry.budget = String(d.budget).slice(0,300);
+      }
+      if (draft.record_type === "certificate") {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(d.date || "")) entry.completed_at = d.date;
+        if (d.certificate_number) entry.certificate_reference = String(d.certificate_number).slice(0,300);
+      }
+      // collection is selected exclusively from the fixed map above.
+      saved = await pool.query(claim + ", updated AS (INSERT INTO faculty_profiles(user_id," + collection + ") SELECT $2,$3::jsonb FROM claimed ON CONFLICT(user_id) DO UPDATE SET " + collection + "=CASE WHEN faculty_profiles." + collection + " @> $3::jsonb THEN faculty_profiles." + collection + " ELSE faculty_profiles." + collection + " || $3::jsonb END,revision=faculty_profiles.revision+1,updated_at=now() RETURNING user_id) SELECT id FROM claimed", [id, req.user.id, JSON.stringify([entry])]);
+    } else {
+      saved = await pool.query(claim + "SELECT id FROM claimed", [id, req.user.id]);
     }
+    if (!saved.rows.length) return res.status(409).json({ error: "This draft has already been reviewed." });
     res.json({ status: "confirmed" });
   });
 
