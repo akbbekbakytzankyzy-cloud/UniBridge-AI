@@ -1323,6 +1323,19 @@ const messages = {
 };
 
 const workflowTranslations = [
+  ["Uploaded documents", "Загруженные документы", "Жүктелген құжаттар"],
+  ["Upload CV or academic document", "Загрузить CV или академический документ", "CV немесе академиялық құжатты жүктеу"],
+  ["AI reads your file and prepares academic records and profile suggestions. No copying or typing is needed.", "ИИ читает файл и подготавливает академические записи и предложения для профиля. Копировать или вводить текст не нужно.", "ЖИ файлды оқып, академиялық жазбалар мен профильге ұсыныстар дайындайды. Мәтінді көшіру немесе теру қажет емес."],
+  ["Allow OpenRouter to process this document. Otherwise the local AI is used.", "Разрешить OpenRouter обработать этот документ. Иначе используется локальный ИИ.", "OpenRouter жүйесіне осы құжатты өңдеуге рұқсат беру. Әйтпесе жергілікті ЖИ қолданылады."],
+  ["Choose document (PDF, DOCX, XLSX, CSV; up to 5 MB)", "Выберите документ (PDF, DOCX, XLSX, CSV; до 5 МБ)", "Құжатты таңдаңыз (PDF, DOCX, XLSX, CSV; 5 МБ дейін)"],
+  ["Reading your document…", "Чтение документа…", "Құжат оқылуда…"],
+  ["Document saved. AI is extracting academic records…", "Документ сохранён. ИИ извлекает академические записи…", "Құжат сақталды. ЖИ академиялық жазбаларды шығаруда…"],
+  ["AI processing complete. Review the suggested records and profile values.", "ИИ завершил обработку. Проверьте предложенные записи и значения профиля.", "ЖИ өңдеуді аяқтады. Ұсынылған жазбалар мен профиль мәндерін тексеріңіз."],
+  ["Document saved. AI processing failed; retry from saved sources.", "Документ сохранён. ИИ не завершил обработку; повторите её из сохранённых источников.", "Құжат сақталды. ЖИ өңдеуді аяқтамады; сақталған дереккөздерден қайталаңыз."],
+  ["Upload a document up to 5 MB.", "Загрузите документ размером до 5 МБ.", "5 МБ дейінгі құжатты жүктеңіз."],
+  ["No readable text was found. Scanned images require OCR; upload a text-based PDF or DOCX.", "Текст не найден. Сканам требуется распознавание; загрузите PDF с текстом или DOCX.", "Мәтін табылмады. Сканерленген суреттерді тану қажет; мәтіні бар PDF немесе DOCX жүктеңіз."],
+  ["This document could not be read. Use an unlocked PDF or a DOCX file.", "Не удалось прочитать документ. Используйте PDF без пароля или DOCX.", "Құжат оқылмады. Құпиясөзсіз PDF немесе DOCX қолданыңыз."],
+  ["Source saved. Account authorization or a document import is still required.", "Источник сохранён. Для получения данных нужна авторизация аккаунта или загрузка документа.", "Дереккөз сақталды. Деректерді алу үшін аккаунтқа кіру немесе құжат жүктеу қажет."],
   ["Skip guide", "Пропустить инструкцию", "Нұсқаулықты өткізіп жіберу"],
   ["View publications to import", "Посмотреть публикации для импорта", "Импортталатын жарияланымдарды көру"],
   ["Import into my publications", "Импортировать в мои публикации", "Менің жарияланымдарыма импорттау"],

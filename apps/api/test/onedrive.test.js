@@ -53,7 +53,10 @@ test("files convert to text for review", async () => {
   const text = await fileToText("p.xlsx", Buffer.from(await book.xlsx.writeBuffer()));
   assert.match(text, /## Sheet: Publications/);
   assert.match(text, /Graph search\t2025/);
-  await assert.rejects(() => fileToText("x.pdf", Buffer.from("")), /Unsupported/);
+  await assert.rejects(() => fileToText("x.pdf", Buffer.from("")));
+  const stream = "BT /F1 12 Tf 20 50 Td (Academic degree: PhD) Tj ET";
+  const pdf = Buffer.from(`%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj\n4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n5 0 obj << /Length ${stream.length} >> stream\n${stream}\nendstream endobj\ntrailer << /Root 1 0 R >>\n%%EOF`);
+  assert.match(await fileToText("cv.pdf", pdf), /Academic degree: PhD/);
   const cfg = { secretKey: "k" };
   assert.equal(decrypt(cfg, encrypt(cfg, "secret")), "secret");
   assert.throws(() => decrypt({ secretKey: "other" }, encrypt(cfg, "secret")));

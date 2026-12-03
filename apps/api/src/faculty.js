@@ -191,8 +191,14 @@ export function facultyRouter(pool, { fetcher = fetch } = {}) {
     let found;
     try {
       found = await discoverOpenAlex(input, fetcher);
-    } catch {
-      return res.status(503).json({ error: "OpenAlex is unavailable. Try again later." });
+    } catch (error) {
+      const status = error.upstreamStatus;
+      const message = status === 429 ? "OpenAlex request limit reached. Please retry shortly."
+        : status === 400 ? "OpenAlex rejected the search parameters. Please report this search."
+        : status === 401 || status === 403 ? "OpenAlex denied this request. The server access configuration needs checking."
+        : error.name === "TimeoutError" || error.name === "AbortError" ? "OpenAlex did not respond in time. Please retry."
+        : "OpenAlex is unavailable. Try again later.";
+      return res.status(status === 429 ? 429 : 503).json({ error: message });
     }
     if (found.publications.length) {
       const { rows } = await pool.query(

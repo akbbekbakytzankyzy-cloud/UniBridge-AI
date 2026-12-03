@@ -159,6 +159,18 @@ test("faculty profiles, private exports and publication ownership", async (t) =>
   assert.equal((await request(`/browser-imports/${snapshotId}/accept`, other, {})).status, 404);
   assert.equal((await request(`/browser-imports/${snapshotId}/accept`, teacher, {})).status, 200);
   assert.equal((await (await request("/profile-files/suggestions", teacher)).json()).filesChecked, 1);
+  const documentUpload = (cookie, filename, body) => fetch(base + "/document-imports", {
+    method: "POST", headers: { Cookie: cookie, Origin: "http://localhost:5173", "Content-Type": "application/octet-stream", "X-Document-Name": encodeURIComponent(filename) }, body,
+  });
+  assert.equal((await documentUpload(student, "cv.txt", "Academic degree: PhD")).status, 403);
+  assert.equal((await documentUpload(teacher, "cv.exe", "Academic degree: PhD")).status, 400);
+  const importedDocument = await documentUpload(teacher, "cv.txt", "Academic degree: PhD");
+  assert.equal(importedDocument.status, 201);
+  const documentId = (await importedDocument.json()).id;
+  assert.equal((await request(`/browser-imports/${documentId}`, other)).status, 404);
+  const ownDocument = (await (await request(`/browser-imports/${documentId}`, teacher)).json()).import;
+  assert.equal(ownDocument.origin, "upload");
+  assert.equal(ownDocument.status, "accepted");
   assert.equal(
     (await request("/faculty/publications", teacher, publication)).status,
     409,

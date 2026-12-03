@@ -64,8 +64,12 @@ IP-address certificates from Let’s Encrypt are short-lived (160 hours, about 6
 
 ## Main integration and import fixes (3 December 2026)
 
-All remote branches are included in the main integration without force-pushing. This update adds web page-text import with an explicit review queue, direct author-to-publication discovery, visible publication import actions, and private PDF/full-text attachments (one of each per publication; PDF up to 5 MB). Migration 019 stores attachments with publication ownership and cascade deletion.
+All remote branches are included in the main integration without force-pushing. This update adds CV/document upload with automatic AI extraction and an explicit review queue, direct author-to-publication discovery, visible publication import actions, and private PDF/full-text attachments (one of each per publication; PDF up to 5 MB). Migration 019 stores attachments with publication ownership and cascade deletion.
 
 Assistant requests can be cancelled and have a client deadline. Cloud consent can be enabled after a local conversation. Theme surfaces and user-message contrast are corrected; the guide can be skipped and is marked seen on first display. New workflow labels have Russian and Kazakh translations.
 
 Validation: 71 API tests passed, including attachment ownership/download checks and rejection of unaccepted source data. Production web build passed. Before rollout, a PostgreSQL custom-format dump was verified using pg_restore --list; the environment file and previous web bundle were backed up under /var/backups/unibridge. Provided OneDrive client/tenant/redirect settings were added; the existing encryption key was preserved. An actual Microsoft sign-in remains necessary to verify account-specific consent and folder synchronization. No desktop release or tag is created by this update.
+
+Follow-up: manual text entry was removed at the owner’s request. Uploaded PDF/DOCX/XLSX/CSV documents become owner-scoped sources (migration 020), trigger academic extraction, and expose both record review and profile suggestions in the autofill dialog. Confirmed projects and certificates populate the profile’s research-project and professional-development collections. Confirmation and destination writes are atomic. Scanned PDFs without a text layer currently require OCR and produce an explicit error.
+
+The live OpenAlex work lookup returned HTTP 400 because sort=-publication_date was invalid. After changing to sort=publication_date:desc, the same public ORCID query returned HTTP 200, total 57, first page 25. This was a query bug, not an observed rate-limit failure.

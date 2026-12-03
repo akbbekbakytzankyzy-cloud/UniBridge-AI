@@ -9,10 +9,12 @@ export const IMPORT_SOURCE_LABELS = {
   linkedin: "LinkedIn",
   orcid: "ORCID page",
   onedrive: "OneDrive folder",
+  upload: "Uploaded documents",
   other: "Other page",
 };
 
 export function sourceGroup(url, origin = "browser") {
+  if (origin === "upload") return "upload";
   if (origin === "onedrive") return "onedrive";
   let host = "";
   try {

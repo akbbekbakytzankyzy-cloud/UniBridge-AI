@@ -24,7 +24,11 @@ async function getJson(url, fetcher) {
     redirect: "error",
     signal: AbortSignal.timeout(8000),
   });
-  if (!response.ok) throw new Error(`OpenAlex returned HTTP ${response.status}`);
+  if (!response.ok) {
+    const error = new Error(`OpenAlex returned HTTP ${response.status}`);
+    error.upstreamStatus = response.status;
+    throw error;
+  }
   return response.json();
 }
 
@@ -98,7 +102,7 @@ export async function discoverOpenAlex(input, fetcher = fetch) {
       ? `authorships.author.orcid:${input.value}`
       : `authorships.author.id:${input.value}`);
     url.searchParams.set("per_page", String(WORK_LIMIT));
-    url.searchParams.set("sort", "-publication_date");
+    url.searchParams.set("sort", "publication_date:desc");
     url.searchParams.set("select", "id,doi,display_name,publication_year,primary_location,authorships");
   }
   const body = await getResults(url, fetcher);

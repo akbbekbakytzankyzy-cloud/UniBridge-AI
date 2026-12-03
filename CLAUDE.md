@@ -25,7 +25,7 @@ This file records current architecture and working conventions. Verify live depl
 
 ## Data and migrations
 
-- Apply SQL migrations in numerical order from `apps/api/migrations`. Current source range is `001`–`019`; never renumber an applied migration. Migration 016 stores owner-scoped source links, 017 adds opt-in access scopes, and 018 stores bounded public ORCID suggestions and poll state.
+- Apply SQL migrations in numerical order from `apps/api/migrations`. Current source range is `001`–`020`; never renumber an applied migration. Migration 016 stores owner-scoped source links, 017 adds opt-in access scopes, and 018 stores bounded public ORCID suggestions and poll state.
 - The new VPS database was initialized separately with a demo account. The former PS Cloud data was test data; no production records were transferred.
 - Keep the colleagues' `AutofillDialog.jsx` as the profile autofill UI. The separate history module records lookup and apply events. The duplicate `Autofill.jsx` is removed.
 
@@ -40,3 +40,5 @@ This file records current architecture and working conventions. Verify live depl
 ## Known external dependencies
 
 OpenRouter, Ollama, ORCID, OpenAlex, and OneDrive require live services for end-to-end checks. OpenAlex discovery and public ORCID suggestions are opt-in; they never auto-confirm a publication. LinkedIn and ResearchGate are page-import sources, not live API integrations. Do not describe stubbed tests as live verification.
+
+- Owner clarification: no manual copy/paste of profile data. Users provide account links/authorization and CV/documents; AI extracts profile suggestions and academic drafts. Keep explicit review before saving publications, projects and certificates. Do not advertise arbitrary-account synchronization without a working connector.

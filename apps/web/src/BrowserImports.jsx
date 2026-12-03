@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
 import { invoke } from "@tauri-apps/api/core";
 import DuImportReview from "./DuImportReview.jsx";
+import DocumentUpload from "./DocumentUpload.jsx";
 import { useI18n } from "./i18n.jsx";
 
 const SOURCES = [
@@ -215,7 +216,7 @@ export default function BrowserImports({ onDraftsChanged }) {
       setCustomLabel("");
       await loadSources();
       setPasteUrl(customUrl.trim());
-      setNotice(t("Source saved. Paste its page text below to import data; saving a link alone does not import it."));
+      setNotice(t("Source saved. Account authorization or a document import is still required."));
     });
   }
   function removeSource(hostname) {
@@ -251,24 +252,9 @@ export default function BrowserImports({ onDraftsChanged }) {
       input.value = "";
     });
   }
-  function importText(event) {
-    event.preventDefault();
-    run(async () => {
-      await api("/browser-imports/file", { version: 1, sourceUrl: pasteUrl, content: pasteText });
-      setPasteText("");
-      await load();
-      setNotice(t("Import saved. Review the text below and accept it before extracting records or autofilling your profile."));
-    });
-  }
   return (
     <section className="panel link-attachment-section">
-      <form className="link-attachment-specific" onSubmit={importText}>
-        <h2>{t("Import page text")}</h2>
-        <p>{t("Open your academic account, copy the page text and paste it here. The website cannot read your other browser tabs or sign in for you.")}</p>
-        <label>{t("Source HTTPS URL")}<input type="url" value={pasteUrl} onChange={(e) => setPasteUrl(e.target.value)} required disabled={busy} /></label>
-        <label>{t("Paste page text")}<textarea rows={7} maxLength={30000} value={pasteText} onChange={(e) => setPasteText(e.target.value)} required disabled={busy} /></label>
-        <button disabled={busy || !pasteText.trim()}>{t(busy ? "Working…" : "Import for review")}</button>
-      </form>
+      <DocumentUpload disabled={busy} onImported={async () => { await load(); onDraftsChanged?.(); }} />
       {notice && <p className="notice" role="status">{notice}</p>}
       <details><summary>{t("Import a browser extension snapshot")}</summary>
         <label>{t("Snapshot JSON file")}<input type="file" accept=".json,application/json" disabled={busy} onChange={(e) => importFile(e.target.files?.[0], e.target)} /></label>
@@ -305,7 +291,6 @@ export default function BrowserImports({ onDraftsChanged }) {
           return <article className="link-attachment-source" key={source.url}>
             <div className="link-attachment-source-top"><strong>{source.name}</strong><span>{t(source.type)}</span></div>
             <p className="muted">{count ? `${count} ${t(count === 1 ? "saved page" : "saved pages")}` : t("No pages imported")}</p>
-            <button type="button" className="secondary" disabled={busy} onClick={() => { setPasteUrl(source.url); document.querySelector(".link-attachment-specific textarea")?.focus(); }}>{t("Import page text")}</button>
             {desktop ? <button type="button" className="secondary" disabled={busy} onClick={() => connect(source.url)}>{t("Open in desktop app")}</button>
               : <a href={source.url} target="_blank" rel="noopener noreferrer">{t("Open official website")}</a>}
             {source.customHost && <button type="button" className="link-button" disabled={busy} onClick={() => removeSource(source.customHost)}>{t("Remove source")}</button>}
