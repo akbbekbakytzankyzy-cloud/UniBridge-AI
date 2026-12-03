@@ -4,6 +4,7 @@ import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { importPublications } from "./scholarly.js";
 import { discoverOpenAlex, fetchOpenAlexWorkById } from "./scholarly-discovery.js";
+import { publicationResourcesRouter } from "./publication-resources.js";
 export const profileSchema = JSON.parse(
   readFileSync(
     new URL("../../../schema/profile_schema.json", import.meta.url),
@@ -117,6 +118,7 @@ export function facultyRouter(pool, { fetcher = fetch } = {}) {
       : res.status(403).json({ error: "Faculty access required" }),
   );
   router.get("/schema", (req, res) => res.json(profileSchema));
+  router.use("/publications", publicationResourcesRouter(pool));
   router.get("/profile", async (req, res) => {
     const { rows } = await pool.query(
       "SELECT details,education,training,awards,employment,projects,materials,revision,updated_at FROM faculty_profiles WHERE user_id=$1",

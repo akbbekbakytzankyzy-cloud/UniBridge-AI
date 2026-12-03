@@ -608,7 +608,10 @@ export default function PortalApp() {
   useEffect(() => {
     if (!user?.id) return;
     try {
-      if (localStorage.getItem(`ub-tour-seen:${user.id}`) !== "1") setTourOpen(true);
+      if (localStorage.getItem(`ub-tour-seen:${user.id}`) !== "1") {
+        localStorage.setItem(`ub-tour-seen:${user.id}`, "1");
+        setTourOpen(true);
+      }
     } catch {
       // Private browsing may deny storage; the guide is still available via ?.
     }

@@ -1322,6 +1322,36 @@ const messages = {
   },
 };
 
+const workflowTranslations = [
+  ["Skip guide", "Пропустить инструкцию", "Нұсқаулықты өткізіп жіберу"],
+  ["View publications to import", "Посмотреть публикации для импорта", "Импортталатын жарияланымдарды көру"],
+  ["Import into my publications", "Импортировать в мои публикации", "Менің жарияланымдарыма импорттау"],
+  ["Full text and PDF", "Полный текст и PDF", "Толық мәтін және PDF"],
+  ["Publication document saved.", "Документ публикации сохранён.", "Жарияланым құжаты сақталды."],
+  ["Original publication source", "Исходный источник публикации", "Жарияланымның бастапқы дереккөзі"],
+  ["Download attached PDF", "Скачать прикреплённый PDF", "Тіркелген PDF жүктеу"],
+  ["Open attached full text", "Открыть прикреплённый полный текст", "Тіркелген толық мәтінді ашу"],
+  ["Public full-text link", "Публичная ссылка на полный текст", "Толық мәтінге ашық сілтеме"],
+  ["Attach link", "Прикрепить ссылку", "Сілтемені тіркеу"],
+  ["Attach PDF (up to 5 MB)", "Прикрепить PDF (до 5 МБ)", "PDF тіркеу (5 МБ дейін)"],
+  ["Choose a PDF file up to 5 MB.", "Выберите PDF размером до 5 МБ.", "5 МБ дейінгі PDF файлын таңдаңыз."],
+  ["Could not upload the PDF.", "Не удалось загрузить PDF.", "PDF жүктелмеді."],
+  ["Only you can download your attached PDF. An existing attachment of the same type is replaced.", "Прикреплённый PDF доступен только вам. Новое вложение заменяет предыдущее того же типа.", "Тіркелген PDF тек сізге қолжетімді. Жаңа тіркеме осы түрдегі алдыңғы тіркемені ауыстырады."],
+  ["Import page text", "Импортировать текст страницы", "Бет мәтінін импорттау"],
+  ["Open your academic account, copy the page text and paste it here. The website cannot read your other browser tabs or sign in for you.", "Откройте свой академический аккаунт, скопируйте текст страницы и вставьте сюда. Сайт не может читать другие вкладки или входить за вас.", "Академиялық аккаунтыңызды ашып, бет мәтінін көшіріп, осында қойыңыз. Сайт басқа қойындыларды оқи алмайды немесе сіздің атыңыздан кіре алмайды."],
+  ["Source HTTPS URL", "HTTPS-адрес источника", "Дереккөздің HTTPS мекенжайы"],
+  ["Paste page text", "Вставьте текст страницы", "Бет мәтінін қойыңыз"],
+  ["Import for review", "Импортировать для проверки", "Тексеру үшін импорттау"],
+  ["Import saved. Review the text below and accept it before extracting records or autofilling your profile.", "Импорт сохранён. Проверьте текст ниже и подтвердите его перед извлечением записей или автозаполнением профиля.", "Импорт сақталды. Жазбаларды шығару немесе профильді автотолтыру алдында төмендегі мәтінді тексеріп, растаңыз."],
+  ["Source saved. Paste its page text below to import data; saving a link alone does not import it.", "Источник сохранён. Для импорта вставьте текст его страницы ниже; сохранение ссылки само по себе не импортирует данные.", "Дереккөз сақталды. Деректерді импорттау үшін бет мәтінін төменге қойыңыз; сілтемені сақтау деректерді импорттамайды."],
+  ["Import a browser extension snapshot", "Импортировать снимок из расширения браузера", "Браузер кеңейтімінен бет көшірмесін импорттау"],
+  ["Snapshot JSON file", "JSON-файл снимка страницы", "Бет көшірмесінің JSON файлы"],
+];
+for (const [key, ru, kk] of workflowTranslations) {
+  messages.ru[key] = ru;
+  messages.kk[key] = kk;
+}
+
 const LocaleContext = createContext(null);
 
 function initialLanguage() {

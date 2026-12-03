@@ -131,6 +131,34 @@ test("faculty profiles, private exports and publication ownership", async (t) =>
   const pub = (await r.json()).publication;
   assert.equal(pub.verification_status, "unverified");
   assert.equal(pub.doi, "10.1234/test");
+  const resources = `/faculty/publications/${pub.id}/resources`;
+  assert.equal((await request(resources, other)).status, 404);
+  assert.equal((await request(resources + "/link", other, { url: "https://example.org/paper" })).status, 404);
+  assert.equal((await request(resources + "/link", teacher, { url: "javascript:alert(1)" })).status, 400);
+  assert.equal((await request(resources + "/link", teacher, { url: "https://example.org/paper" })).status, 201);
+  const pdf = Buffer.from("%PDF-1.4\nSynthetic attachment test\n%%EOF");
+  const upload = (body) => fetch(base + resources + "/pdf", {
+    method: "POST", headers: { Cookie: teacher, Origin: "http://localhost:5173", "Content-Type": "application/pdf" }, body,
+  });
+  assert.equal((await upload(Buffer.from("not a PDF"))).status, 400);
+  assert.equal((await upload(pdf)).status, 201);
+  const attachments = (await (await request(resources, teacher)).json()).resources;
+  assert.equal(attachments.length, 2);
+  assert.ok(attachments.every((item) => !Object.hasOwn(item, "data")));
+  const pdfItem = attachments.find((item) => item.kind === "pdf");
+  assert.equal((await request(`${resources}/${pdfItem.id}/download`, other)).status, 404);
+  const downloaded = await request(`${resources}/${pdfItem.id}/download`, teacher);
+  assert.match(downloaded.headers.get("content-disposition"), /attachment/);
+  assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), pdf);
+  assert.equal((await request("/profile-files/publications/import", teacher, {})).status, 400);
+  assert.equal((await request("/profile-files/doi?doi=10.1234/test", teacher)).status, 403);
+  const snapshot = await request("/browser-imports/file", teacher, { version: 1, sourceUrl: "https://orcid.org/0000-0000-0000-0000", content: "Synthetic academic source" });
+  assert.equal(snapshot.status, 201);
+  const snapshotId = (await snapshot.json()).id;
+  assert.equal((await (await request("/profile-files/suggestions", teacher)).json()).filesChecked, 0);
+  assert.equal((await request(`/browser-imports/${snapshotId}/accept`, other, {})).status, 404);
+  assert.equal((await request(`/browser-imports/${snapshotId}/accept`, teacher, {})).status, 200);
+  assert.equal((await (await request("/profile-files/suggestions", teacher)).json()).filesChecked, 1);
   assert.equal(
     (await request("/faculty/publications", teacher, publication)).status,
     409,

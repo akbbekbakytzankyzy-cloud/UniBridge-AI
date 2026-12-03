@@ -6731,3 +6731,8 @@ a:focus-visible {
 .publication-resources { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
 .publication-resources form { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
 .publication-resources label { flex: 1; min-width: 200px; }
+/* Quick access cards wrap instead of overlapping at narrow viewport widths. */
+.quick-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.quick-item { min-width: 0; height: auto; white-space: normal; }
+.quick-item strong, .quick-item small { overflow-wrap: anywhere; white-space: normal; }
+@media (max-width: 600px) { .workspace { padding-bottom: 100px; } }

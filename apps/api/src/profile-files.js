@@ -5,6 +5,7 @@
 // Publications found in files are added as "unverified", never overwriting rows.
 import { Router } from "express";
 import { z } from "zod";
+import { rateLimit } from "express-rate-limit";
 import { profileSchema } from "./faculty.js";
 import { matchProfileFields, matchTables } from "./profile-match.js";
 import { normalizeDoi } from "./scholarly.js";
@@ -35,7 +36,7 @@ export function profileFilesRouter(pool, { fetcher = fetch } = {}) {
       // Newest first, so a newer version of a file wins over an older one.
       pool.query(
         `SELECT id,title,source_url,origin,content,created_at FROM browser_imports
-         WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50`,
+         WHERE user_id=$1 AND status='accepted' ORDER BY created_at DESC LIMIT 50`,
         [userId],
       ),
     ]);
@@ -108,7 +109,8 @@ export function profileFilesRouter(pool, { fetcher = fetch } = {}) {
   });
 
   // Adds every publication found in the files that is not in the list yet.
-  router.post("/publications/import", async (req, res) => {
+  router.post("/publications/import", rateLimit({ windowMs: 60000, limit: 5 }), async (req, res) => {
+    z.object({ confirmImport: z.literal(true) }).strict().parse(req.body);
     const found = await publicationsFromFiles(req.user.id);
     let added = 0;
     for (const p of found) {
@@ -123,13 +125,16 @@ export function profileFilesRouter(pool, { fetcher = fetch } = {}) {
   });
 
   // Public metadata for one DOI (OpenAlex, then Crossref), to fill the form.
-  router.get("/doi", async (req, res) => {
+  router.get("/doi", rateLimit({ windowMs: 60000, limit: 6 }), async (req, res) => {
+    const { rows } = await pool.query("SELECT granted FROM data_access WHERE owner_id=$1 AND scope='scholarly_discovery'", [req.user.id]);
+    if (!rows[0]?.granted) return res.status(403).json({ error: "Allow scholarly discovery before searching public DOI metadata." });
     const doi = normalizeDoi(z.string().max(400).parse(req.query.doi || ""));
     if (!doi) return res.status(400).json({ error: "Use a DOI such as 10.1234/example" });
     const get = async (url) => {
       const r = await fetcher(url, {
         headers: { Accept: "application/json", "User-Agent": "UniBridgeAI/0.1" },
         signal: AbortSignal.timeout(15000),
+        redirect: "error",
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       return r.json();
