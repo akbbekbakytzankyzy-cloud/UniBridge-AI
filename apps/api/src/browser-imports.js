@@ -5,36 +5,38 @@ import { newToken, tokenHash } from "./security.js";
 import { roleModels } from "./ai-models.js";
 import { sourceGroup, sourceLabel } from "./import-sources.js";
 import { isDuCapture, parseDuCapture } from "./du-import.js";
+import { builtinSourceHosts, ownerAllowsSource, parseSourceUrl } from "./source-links.js";
 
-const hosts = new Set([
-  "du.astanait.edu.kz",
-  "my-du.astanait.edu.kz",
-  "lms.astanait.edu.kz",
-  "www.linkedin.com",
-  "linkedin.com",
-  "www.scopus.com",
-  "scopus.com",
-  "www.researchgate.net",
-  "researchgate.net",
-  "orcid.org",
-]);
 export function cleanSource(value) {
-  const url = new URL(value);
-  if (
-    url.protocol !== "https:" ||
-    !hosts.has(url.hostname) ||
-    url.username ||
-    url.password ||
-    url.port
-  )
-    throw new Error("Unsupported source");
-  return url.origin + url.pathname; // Never persist query tokens or fragments.
+  return parseSourceUrl(value).sourceUrl;
+}
+
+const codeInput = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/), sourceUrl: z.string().max(2000) }).strict();
+async function validImportGrant(pool, token, hostname) {
+  const { rows } = await pool.query(
+    "SELECT user_id,allowed_host FROM browser_import_tokens WHERE token_hash=$1 AND expires_at>now()",
+    [tokenHash(token)],
+  );
+  const grant = rows[0];
+  if (!grant || (grant.allowed_host ? grant.allowed_host !== hostname : !builtinSourceHosts.has(hostname))) return false;
+  return ownerAllowsSource(pool, grant.user_id, hostname);
 }
 
 // The desktop bridge submits snapshots only with expiring, single-use codes
 // created for the signed-in user. The code is a one-request capability.
 export function browserCaptureRouter(pool) {
   const router = Router();
+  // A desktop window checks the source before navigating. The code is an
+  // expiring capability; no session cookie or account details are exposed.
+  router.post("/validate", rateLimit({ windowMs: 60000, limit: 20 }), async (req, res) => {
+    const input = codeInput.parse(req.body);
+    let source;
+    try { source = parseSourceUrl(input.sourceUrl); }
+    catch { return res.status(400).json({ error: "Unsupported source" }); }
+    if (!await validImportGrant(pool, input.token, source.hostname))
+      return res.status(403).json({ error: "Source is not attached to this account or the import code expired" });
+    res.set("Cache-Control", "no-store").json({ allowed: true });
+  });
   router.post(
     "/native-capture",
     rateLimit({ windowMs: 60000, limit: 20 }),
@@ -50,14 +52,23 @@ export function browserCaptureRouter(pool) {
         .parse(req.body);
       let source;
       try {
-        source = cleanSource(input.sourceUrl);
+        source = parseSourceUrl(input.sourceUrl);
       } catch {
         return res.status(400).json({ error: "Unsupported source" });
       }
+      if (!await validImportGrant(pool, input.token, source.hostname))
+        return res.status(401).json({ error: "Import code expired or source not attached" });
       const { rows } = await pool.query(
-        `WITH used AS (DELETE FROM browser_import_tokens WHERE token_hash=$1 AND expires_at>now() RETURNING user_id)
-         INSERT INTO browser_imports(user_id,source_url,content) SELECT user_id,$2,$3 FROM used RETURNING id`,
-        [tokenHash(input.token), source, input.content],
+        `WITH used AS (
+           DELETE FROM browser_import_tokens AS token
+           WHERE token_hash=$1 AND expires_at>now()
+             AND (allowed_host=$2 OR (allowed_host IS NULL AND $4))
+             AND ($4 OR EXISTS (SELECT 1 FROM source_links WHERE owner_id=token.user_id AND hostname=$2))
+           RETURNING user_id
+         )
+         INSERT INTO browser_imports(user_id,source_url,content)
+         SELECT user_id,$3,$5 FROM used RETURNING id`,
+        [tokenHash(input.token), source.hostname, source.sourceUrl, builtinSourceHosts.has(source.hostname), input.content],
       );
       if (!rows.length)
         return res
@@ -131,14 +142,24 @@ export function browserImportsRouter(pool, { ai, roles = roleModels() } = {}) {
     "/code",
     rateLimit({ windowMs: 60000, limit: 5 }),
     async (req, res) => {
+      const input = z.object({ sourceUrl: z.string().max(2000).optional() }).strict().parse(req.body ?? {});
+      let allowedHost = null;
+      if (input.sourceUrl) {
+        let source;
+        try { source = parseSourceUrl(input.sourceUrl); }
+        catch { return res.status(400).json({ error: "Unsupported source" }); }
+        if (!await ownerAllowsSource(pool, req.user.id, source.hostname))
+          return res.status(400).json({ error: "Attach this source before importing a page" });
+        allowedHost = source.hostname;
+      }
       await pool.query(
         "DELETE FROM browser_import_tokens WHERE user_id=$1 OR expires_at<now()",
         [req.user.id],
       );
       const token = newToken();
       await pool.query(
-        "INSERT INTO browser_import_tokens(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '10 minutes')",
-        [tokenHash(token), req.user.id],
+        "INSERT INTO browser_import_tokens(token_hash,user_id,expires_at,allowed_host) VALUES($1,$2,now()+interval '10 minutes',$3)",
+        [tokenHash(token), req.user.id, allowedHost],
       );
       res.json({ code: token, expiresInSeconds: 600 });
     },
@@ -147,17 +168,21 @@ export function browserImportsRouter(pool, { ai, roles = roleModels() } = {}) {
   // The history table: one row per snapshot. Only the first 2000 characters are listed;
   // the full text is fetched when a row is opened.
   router.get("/", async (req, res) => {
-    const { rows } = await pool.query(
-      `SELECT id,source_url,origin,title,status,created_at,content_sha256,ai_summary,ai_summary_model,
+    const [{ rows }, { rows: attachedSources }] = await Promise.all([
+      pool.query(`SELECT id,source_url,origin,title,status,created_at,content_sha256,ai_summary,ai_summary_model,
               left(content,2000) AS content, octet_length(content) AS size_bytes,
               left(content,40) LIKE '{"format":"du-teacher-v1"%' AS is_du
        FROM browser_imports WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200`,
-      [req.user.id],
-    );
+      [req.user.id]),
+      pool.query("SELECT hostname,label FROM source_links WHERE owner_id=$1", [req.user.id]),
+    ]);
+    const labels = new Map(attachedSources.map((source) => [source.hostname, source.label]));
     const versions = versionStatuses(rows);
     res.json({
       imports: rows.map((r) => {
         const group = sourceGroup(r.source_url, r.origin);
+        let host = "";
+        try { host = new URL(r.source_url).hostname; } catch { /* Legacy snapshot without a URL. */ }
         return {
           id: r.id,
           source_url: r.source_url,
@@ -168,7 +193,7 @@ export function browserImportsRouter(pool, { ai, roles = roleModels() } = {}) {
           content: r.content,
           size_bytes: Number(r.size_bytes),
           group,
-          source: sourceLabel(group),
+          source: group === "other" ? (labels.get(host) || host || sourceLabel(group)) : sourceLabel(group),
           kind: r.is_du ? "du-profile" : r.origin === "onedrive" ? "onedrive-file" : "page",
           format: r.is_du ? "CSV" : "TXT",
           version: versions.get(r.id),

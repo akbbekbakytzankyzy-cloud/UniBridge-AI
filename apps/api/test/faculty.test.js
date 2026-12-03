@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readdir } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { createApp } from "../src/app.js";
@@ -12,11 +13,11 @@ test("faculty profiles, private exports and publication ownership", async (t) =>
   t.after(() => db.close());
   await applyMigrations(db);
   await applyMigrations(db);
-  assert.equal(
-    (await db.query("SELECT count(*)::int AS n FROM schema_migrations")).rows[0]
-      .n,
-    15,
-  );
+  const expectedVersions = (await readdir(new URL("../migrations/", import.meta.url)))
+    .filter((file) => /^\d+_.*\.sql$/.test(file)).map((file) => file.split("_")[0]).sort();
+  const appliedVersions = (await db.query("SELECT version FROM schema_migrations ORDER BY version"))
+    .rows.map((row) => row.version);
+  assert.deepEqual(appliedVersions, expectedVersions);
   for (const [email, role] of [
     ["teacher@test.edu", "teacher"],
     ["other@test.edu", "teacher"],

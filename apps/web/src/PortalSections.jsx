@@ -644,6 +644,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
   const [connection, setConnection] = useState(null);
   const [grounded, setGrounded] = useState(false);
   const [cloudConsent, setCloudConsent] = useState(false);
+  const [savedCloudConsent, setSavedCloudConsent] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(teacher);
   const [prompt, setPrompt] = useState("");
   const [messages, setMessages] = useState([]);
@@ -655,7 +656,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
   // to sending the selected data to OpenRouter.
   const cloud = Boolean(connection?.cloud?.available);
   const local = Boolean(connection?.local?.available);
-  const cloudAllowed = cloud && (!grounded || cloudConsent);
+  const cloudAllowed = cloud && (!grounded || cloudConsent || savedCloudConsent);
   const online = cloudAllowed || local;
   const connectionLabel = cloudAllowed
     ? connection?.cloud?.status === "connected" ? t("Cloud connected") : t("Cloud configured")
@@ -675,8 +676,14 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
 
   const refresh = async () => {
     try {
-      const data = await api("/ai/status");
+      const [data, access] = await Promise.all([
+        api("/ai/status"),
+        teacher ? api("/tasks/access").catch(() => null) : Promise.resolve(null),
+      ]);
       setConnection(data);
+      const savedGrant = Boolean(access?.scopes?.some((scope) => scope.scope === "cloud_record_ai" && scope.granted));
+      setSavedCloudConsent(savedGrant);
+      if (savedGrant && messages.length === 0) setGrounded(true);
       setError("");
     } catch (e) {
       setError(e.message);
@@ -708,7 +715,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
         // Both providers use the record tools: the model asks only for the
         // records a question needs, instead of receiving the whole profile.
         grounding: grounded ? "tools" : "none",
-        cloudConsent,
+        cloudConsent: cloudConsent || undefined,
         context: page || undefined,
       });
       setMessages((previous) => [
@@ -793,7 +800,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
               {t("General questions do not access your records. Turn this on for questions about your profile or publications.")}
             </p>
           )}
-          {cloud && grounded && (
+          {cloud && grounded && !savedCloudConsent && (
             <label className="check">
               <input
                 type="checkbox"
@@ -803,6 +810,9 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
               />
               {t("Allow sending my selected data to OpenRouter for this chat")}
             </label>
+          )}
+          {cloud && grounded && savedCloudConsent && (
+            <p className="assistant-hint">{t("OpenRouter can use selected academic records because you allowed it in Data access. Revoke this anytime there.")}</p>
           )}
           <div className="assistant-settings-actions">
             <button type="button" className="ghost" onClick={refresh} disabled={busy}>

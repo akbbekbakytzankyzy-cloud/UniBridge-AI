@@ -17,7 +17,7 @@ const GUIDE = [
   {
     title: "Review imported information",
     body: "Connect OneDrive or import a page in the desktop app. Review each snapshot before accepting it; accepted data can then be used for autofill.",
-    where: "University accounts and imported data",
+    where: "Link attachment",
   },
   {
     title: "Chat with the AI assistant",

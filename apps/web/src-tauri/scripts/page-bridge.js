@@ -1,10 +1,7 @@
 (() => {
-  const allowed = new Set([
-    "du.astanait.edu.kz", "lms.astanait.edu.kz", "my-du.astanait.edu.kz",
-    "linkedin.com", "www.linkedin.com", "scopus.com", "www.scopus.com",
-    "researchgate.net", "www.researchgate.net", "orcid.org",
-  ]);
-  if (location.protocol !== "https:" || !allowed.has(location.hostname) || window.top !== window) return;
+  // The desktop command and API both check that the current host is attached
+  // to the signed-in owner and matches this one-use import code.
+  if (location.protocol !== "https:" || window.top !== window) return;
 
   const mount = () => {
     if (!document.body || document.getElementById("unibridge-import-host")) return;
@@ -86,7 +83,7 @@
       send.disabled = true;
       status.textContent = "Sending the reviewed snapshot…";
       try {
-        await invoke("capture_university_page", { content: area.value });
+        await invoke("request_university_page_import", { content: area.value });
         status.textContent = "Saved as a pending snapshot. Return to UniBridgeAI and refresh imports.";
         setTimeout(() => dialog.close(), 1400);
       } catch (error) {

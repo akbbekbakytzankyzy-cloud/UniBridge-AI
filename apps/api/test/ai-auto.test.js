@@ -209,6 +209,45 @@ test("record tools use only the local model without cloud consent", async (t) =>
   assert.deepEqual(providers, ["local", "local"]);
 });
 
+test("saved academic-record grant enables cloud tools only; legacy records require chat consent", async (t) => {
+  const providers = [];
+  let grantLookups = 0;
+  const send = await chatApp(t, {
+    pool: {
+      query: async (sql, params) => {
+        assert.match(sql, /scope='cloud_record_ai'/);
+        assert.deepEqual(params, [user.id]);
+        grantLookups++;
+        return { rows: [{ granted: true }] };
+      },
+    },
+    aiClient: {
+      json: async ({ provider }) => {
+        providers.push(provider);
+        return { tool: null, args: {}, answer: `${provider} answer` };
+      },
+    },
+    fetcher: async (url) => {
+      if (url.pathname === "/api/tags") return localTags();
+      throw new Error(`Unexpected fetch: ${url}`);
+    },
+  });
+  const saved = await send({ grounding: "tools" });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(saved.body.provider, "openrouter");
+  const declined = await send({ grounding: "tools", cloudConsent: false });
+  assert.equal(declined.status, 200, JSON.stringify(declined.body));
+  assert.equal(declined.body.provider, "ollama");
+  const legacy = await send({ grounding: "my_records" });
+  assert.equal(legacy.status, 200, JSON.stringify(legacy.body));
+  assert.equal(legacy.body.provider, "ollama");
+  const legacyConsented = await send({ grounding: "my_records", cloudConsent: true });
+  assert.equal(legacyConsented.status, 200, JSON.stringify(legacyConsented.body));
+  assert.equal(legacyConsented.body.provider, "openrouter");
+  assert.equal(grantLookups, 1, "legacy record requests must not read the saved grant");
+  assert.deepEqual(providers, ["cloud", "local", "local", "cloud"]);
+});
+
 test("an imported source without cloud consent stays with the local model", async (t) => {
   const sourceId = "11111111-1111-4111-8111-111111111111";
   const calls = [];

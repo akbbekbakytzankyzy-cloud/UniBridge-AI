@@ -13,6 +13,7 @@ const paths = {
   arrow: "M5 12h14 M14 7l5 5-5 5",
   external: "M14 3h7v7 M21 3l-9 9 M10 4H4v16h16v-6",
   link: "M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-3 3 M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l3-3",
+  shield: "M12 2 20 5v6c0 5-3.4 8.5-8 11-4.6-2.5-8-6-8-11V5z M9 12l2 2 4-4",
   menu: "M3 6h18 M3 12h18 M3 18h18",
   check: "M4 12l5 5L20 6",
   logout: "M9 3H4v18h5 M10 12h11 M16 7l5 5-5 5",

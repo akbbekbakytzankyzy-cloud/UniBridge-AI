@@ -26,6 +26,10 @@ test("import sources are grouped by platform", () => {
   assert.equal(sourceGroup("https://lms.astanait.edu.kz/x"), "lms");
   assert.equal(sourceGroup("https://www.scopus.com/authid/1"), "scopus");
   assert.equal(sourceGroup("https://www.researchgate.net/profile/a"), "researchgate");
+  assert.equal(sourceGroup("https://www.linkedin.com/in/example"), "linkedin");
+  assert.equal(sourceGroup("https://fake-researchgate.net/profile/a"), "other");
+  assert.equal(sourceGroup("https://notlinkedin.com/in/example"), "other");
+  assert.equal(sourceGroup("https://badscopus.com/author/1"), "other");
   assert.equal(sourceGroup("https://anything.example/x", "onedrive"), "onedrive");
 });
 

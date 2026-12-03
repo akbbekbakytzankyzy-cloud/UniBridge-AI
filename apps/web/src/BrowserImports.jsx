@@ -4,7 +4,22 @@ import { invoke } from "@tauri-apps/api/core";
 import DuImportReview from "./DuImportReview.jsx";
 import { useI18n } from "./i18n.jsx";
 
-function Source({ item, refresh }) {
+const SOURCES = [
+  { name: "Digital University", url: "https://du.astanait.edu.kz/", type: "University" },
+  { name: "AITU LMS", url: "https://lms.astanait.edu.kz/", type: "University" },
+  { name: "MyDU", url: "https://my-du.astanait.edu.kz/", type: "University" },
+  { name: "ORCID", url: "https://orcid.org/", type: "Research" },
+  { name: "ResearchGate", url: "https://www.researchgate.net/", type: "Research" },
+  { name: "LinkedIn", url: "https://www.linkedin.com/", type: "Professional" },
+  { name: "Scopus", url: "https://www.scopus.com/", type: "Research" },
+];
+const supportedHosts = new Set(SOURCES.flatMap((source) => {
+  const host = new URL(source.url).hostname;
+  return host.startsWith("www.") ? [host, host.slice(4)] : [host];
+}));
+const normalizedHost = (host) => host.replace(/^www\./, "");
+
+function Source({ item, refresh, onDraftsChanged }) {
   const { t } = useI18n();
   const [consent, setConsent] = useState(false);
   const [question, setQuestion] = useState(
@@ -106,7 +121,7 @@ function Source({ item, refresh }) {
         {t("Delete snapshot")}
       </button>
       {item.status === "accepted" && (
-        <ExtractButton item={item} act={act} busy={busy} />
+        <ExtractButton item={item} act={act} busy={busy} onDraftsChanged={onDraftsChanged} />
       )}
       {item.status === "accepted" && (
         <form
@@ -156,15 +171,21 @@ function Source({ item, refresh }) {
     </article>
   );
 }
-export default function BrowserImports() {
+export default function BrowserImports({ onDraftsChanged }) {
   const { t } = useI18n();
   const [items, setItems] = useState([]),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const [customSources, setCustomSources] = useState([]);
+  const [customUrl, setCustomUrl] = useState("");
+  const [customLabel, setCustomLabel] = useState("");
   const [desktop] = useState(() => Boolean(window.__TAURI_INTERNALS__));
+  const [pageUrl, setPageUrl] = useState("");
   const load = async () => setItems((await api("/browser-imports")).imports);
+  const loadSources = async () => setCustomSources((await api("/source-links")).sources);
   useEffect(() => {
     load().catch((e) => setError(e.message));
+    loadSources().catch((e) => setError(e.message));
   }, []);
   async function run(action) {
     setBusy(true);
@@ -179,41 +200,89 @@ export default function BrowserImports() {
   }
   async function connect(url) {
     await run(async () => {
-      const { code } = await api("/browser-imports/code", {});
+      const { code } = await api("/browser-imports/code", { sourceUrl: url });
       await invoke("open_university_browser", { url, code });
     });
   }
+  function addSource(e) {
+    e.preventDefault();
+    run(async () => {
+      await api("/source-links", { url: customUrl.trim(), label: customLabel.trim() || undefined });
+      setCustomUrl("");
+      setCustomLabel("");
+      await loadSources();
+    });
+  }
+  function removeSource(hostname) {
+    if (!window.confirm(t("Remove this attached website? Existing imported snapshots remain in your account."))) return;
+    run(async () => {
+      await api(`/source-links/${encodeURIComponent(hostname)}`, undefined, "DELETE");
+      await loadSources();
+    });
+  }
+  function openPage(e) {
+    e.preventDefault();
+    setError("");
+    let url;
+    try {
+      url = new URL(pageUrl.trim());
+    } catch {
+      setError(t("Enter a complete HTTPS page URL."));
+      return;
+    }
+    if (url.protocol !== "https:" || !new Set([...supportedHosts, ...customSources.map((source) => source.hostname)]).has(url.hostname) || url.port || url.username || url.password) {
+      setError(t("This source is not supported for page import yet. Choose one of the listed services."));
+      return;
+    }
+    connect(url.href);
+  }
   return (
-    <section className="panel">
-      <h2>{t("Import through your browser")}</h2>
+    <section className="panel link-attachment-section">
+      <div className="link-attachment-section-head"><div>
+        <span className="eyebrow">{t("ACADEMIC AND PROFESSIONAL")}</span>
+        <h2>{t("Import pages from your sources")}</h2>
+      </div><span className="tag neutral">{t("Review required")}</span></div>
       <p>
-        {t("Open an official site in the UniBridgeAI desktop window. Sign in there yourself. On a profile or publication page, choose “Import this page to UniBridgeAI”, review the text and send it for approval. Passwords stay on the official site.")}
+        {t("In the desktop app, open a source and sign in on its own website. On the profile or publication page, choose “Import this page to UniBridgeAI”. The saved page waits for your review; it does not automatically change your profile.")}
       </p>
       {!desktop && (
-        <p role="status">
+        <p role="status" className="link-attachment-web-note">
           {t("The built-in browser is available in the installed Windows/macOS desktop app. This web preview cannot inspect other tabs.")}
         </p>
       )}
-      {desktop && (
-        <div className="actions">
-          {[
-            ["Digital University", "https://du.astanait.edu.kz/"],
-            ["AITU LMS", "https://lms.astanait.edu.kz/"],
-            ["MyDU", "https://my-du.astanait.edu.kz/"],
-            ["LinkedIn", "https://www.linkedin.com/"],
-            ["Scopus", "https://www.scopus.com/"],
-            ["ResearchGate", "https://www.researchgate.net/"],
-            ["ORCID", "https://orcid.org/"],
-          ].map(([name, url]) => (
-            <button key={url} disabled={busy} onClick={() => connect(url)}>
-              {t("Open ")}{name}{t(" inside UniBridgeAI")}
-            </button>
-          ))}
+      <form className="link-attachment-specific" onSubmit={addSource}>
+        <h3>{t("Attach another website")}</h3>
+        <p className="muted">{t("Save a public HTTPS website and choose its pages to import in the updated desktop app. This does not connect an account or search the site automatically.")}</p>
+        <div className="link-attachment-custom-inputs">
+          <input type="text" aria-label={t("Source name")} placeholder={t("Source name")} value={customLabel} maxLength={80} onChange={(e) => setCustomLabel(e.target.value)} disabled={busy} />
+          <input type="url" aria-label={t("Source HTTPS URL")} placeholder="https://example.org/profile" value={customUrl} maxLength={2048} onChange={(e) => setCustomUrl(e.target.value)} required disabled={busy} />
+          <button type="submit" disabled={busy}>{t("Attach website")}</button>
         </div>
-      )}
-      <button disabled={busy} onClick={() => run(load)}>
-        {t("Refresh imports")}
-      </button>
+        <small className="muted">{t("Only public HTTPS domains are accepted. Sign in on the source site itself; never enter its password here. Removing a source stops new imports but keeps snapshots you already confirmed.")}</small>
+      </form>
+      <div className="link-attachment-source-grid">
+        {[...SOURCES, ...customSources.map((entry) => ({ name: entry.label, url: entry.source_url, type: "Custom", customHost: entry.hostname }))].map((source) => {
+          const host = new URL(source.url).hostname;
+          const count = items.filter((item) => {
+            try { return normalizedHost(new URL(item.source_url).hostname) === normalizedHost(host); }
+            catch { return false; }
+          }).length;
+          return <article className="link-attachment-source" key={source.url}>
+            <div className="link-attachment-source-top"><strong>{source.name}</strong><span>{t(source.type)}</span></div>
+            <p className="muted">{count ? `${count} ${t(count === 1 ? "saved page" : "saved pages")}` : t("No pages imported")}</p>
+            {desktop ? <button type="button" className="secondary" disabled={busy} onClick={() => connect(source.url)}>{t("Open in desktop app")}</button>
+              : <a href={source.url} target="_blank" rel="noopener noreferrer">{t("Open official website")}</a>}
+            {source.customHost && <button type="button" className="link-button" disabled={busy} onClick={() => removeSource(source.customHost)}>{t("Remove source")}</button>}
+          </article>;
+        })}
+      </div>
+      {desktop && <form className="link-attachment-specific" onSubmit={openPage}>
+        <label htmlFor="specific-source-page">{t("Open a specific profile or publication page")}</label>
+        <div><input id="specific-source-page" type="url" value={pageUrl} onChange={(e) => setPageUrl(e.target.value)} placeholder="https://orcid.org/..." required disabled={busy} />
+        <button type="submit" disabled={busy}>{t("Open page")}</button></div>
+        <small className="muted">{t("Use one of the listed services or a website you attached above. Do not paste a sign-in link or password.")}</small>
+      </form>}
+      <div className="link-attachment-section-head link-attachment-imported-head"><h3>{t("Saved page snapshots")}</h3><button type="button" className="secondary" disabled={busy} onClick={() => run(load)}>{t("Refresh imports")}</button></div>
       {error && (
         <p role="alert" className="error">
           {error}
@@ -221,13 +290,13 @@ export default function BrowserImports() {
       )}
       {!items.length && <p>{t("No snapshots imported yet.")}</p>}
       {items.map((item) => (
-        <Source key={item.id} item={item} refresh={load} />
+        <Source key={item.id} item={item} refresh={load} onDraftsChanged={onDraftsChanged} />
       ))}
     </section>
   );
 }
 
-function ExtractButton({ item, act, busy }) {
+function ExtractButton({ item, act, busy, onDraftsChanged }) {
   const { t } = useI18n();
   const [cloudConsent, setCloudConsent] = useState(false);
   const [result, setResult] = useState("");
@@ -255,6 +324,7 @@ function ExtractButton({ item, act, busy }) {
             setResult(
               `${r.drafts} ${t("draft record(s) created. Review them in \"Drafts to confirm\" below.")}`,
             );
+            onDraftsChanged?.();
           })
         }
       >

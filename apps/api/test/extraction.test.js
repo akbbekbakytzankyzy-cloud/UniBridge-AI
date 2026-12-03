@@ -92,6 +92,21 @@ test("extraction makes drafts only, reports missing values and never confirms wi
   assert.equal((await call(`/extraction/drafts/${pub.id}/confirm`)).status, 200);
   assert.equal((await call(`/extraction/drafts/${dup.id}/reject`)).status, 200);
   assert.equal((await db.query("SELECT count(*)::int AS n FROM publications")).rows[0].n, 1);
+  const imported = (await db.query("SELECT source,source_url FROM publications WHERE doi='10.5555/syn.2025.001'")).rows[0];
+  assert.deepEqual(imported, { source: "orcid", source_url: pages[0].sourceUrl });
+  // A draft extracted from another page keeps that page as its provenance.
+  const otherPage = (await db.query(
+    "INSERT INTO browser_imports(user_id,source_url,content,status) VALUES($1,'https://www.researchgate.net/profile/synthetic','Synthetic page','accepted') RETURNING id",
+    [userId],
+  )).rows[0];
+  const otherDraft = (await db.query(
+    "INSERT INTO extraction_drafts(user_id,source_id,record_type,data,model) VALUES($1,$2,'publication',$3::jsonb,'test-model') RETURNING id",
+    [userId, otherPage.id, JSON.stringify({ title: "ResearchGate page work", year: 2026 })],
+  )).rows[0];
+  assert.equal((await call(`/extraction/drafts/${otherDraft.id}/confirm`)).status, 200);
+  assert.deepEqual((await db.query("SELECT source,source_url FROM publications WHERE title='ResearchGate page work'")).rows[0], {
+    source: "file", source_url: "https://www.researchgate.net/profile/synthetic",
+  });
   // Re-running extraction replaces only pending drafts, never confirmed ones.
   await call(`/extraction/sources/${sourceIds.P1}/extract`);
   const after = await db.query("SELECT status, count(*)::int AS n FROM extraction_drafts WHERE source_id=$1 GROUP BY status", [sourceIds.P1]);

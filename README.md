@@ -1,6 +1,6 @@
 # UniBridgeAI
 
-An independent digital university platform: learning, academic records, faculty profiles, research and campus services in one role-aware workspace. React + Express + PostgreSQL/pgvector, with a Windows/macOS Tauri shell scaffold. Local chat is connected through Ollama; document retrieval and research agents are not connected yet.
+An independent digital university platform: learning, academic records, faculty profiles, research and campus services in one role-aware workspace. React + Express + PostgreSQL/pgvector, with a Windows/macOS Tauri shell. OpenRouter is the primary AI provider when configured; Ollama on the API server is the fallback. Automatic social-network scraping and semantic document retrieval are not connected.
 
 ## Implemented
 
@@ -47,7 +47,11 @@ On macOS, copy `.env.example` to `.env`, replace both example password occurrenc
 
 ## User workflow
 
-Sign in as a teacher, save My profile, add publications and generate a department form. Downloads are snapshots of saved values. Templates are UniBridgeAI drafts; compatibility with DU/my.du is not claimed. No attached dataset is imported automatically.
+An administrator creates a teacher account. On first sign-in, the guide opens automatically. The teacher can save My profile and attach academic/work sites in **Link attachment**. A site link records a source for review; it does not save credentials or establish a live integration. The Windows desktop shell can capture an open page after a native confirmation; imported content stays in a review queue until accepted. OneDrive sync requires separate server configuration and authorization.
+
+**Data access** controls saved permissions for academic-record questions, public ORCID updates and OpenAlex discovery. OpenAlex search also asks for confirmation on each query and presents author/publication candidates for review. New public ORCID works are checked in the background after opt-in and appear as suggestions on the dashboard. Nothing is added to publications automatically. The teacher can approve, dismiss or revoke access. The assistant uses read-only tools for saved records and prefers OpenRouter; without consent for record data it uses Ollama. General web search, LinkedIn/ResearchGate live APIs and automatic account discovery are not implemented.
+
+Department-form downloads are snapshots of saved values. Templates are UniBridgeAI drafts; compatibility with DU/my.du is not claimed.
 
 ## Checks
 

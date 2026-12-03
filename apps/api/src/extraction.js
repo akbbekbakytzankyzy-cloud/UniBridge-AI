@@ -4,6 +4,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { roleModels } from "./ai-models.js";
+import { sourceGroup } from "./import-sources.js";
 
 const TYPES = ["publication", "course", "project", "certificate", "material"];
 
@@ -112,16 +113,24 @@ export function extractionRouter({ pool, ai, roles = roleModels() }) {
   router.post("/drafts/:id/confirm", async (req, res) => {
     const id = idParam.parse(req.params.id);
     const { rows } = await pool.query(
-      "UPDATE extraction_drafts SET status='confirmed', decided_at=now() WHERE id=$1 AND user_id=$2 AND status='draft' RETURNING record_type,data",
+      "UPDATE extraction_drafts SET status='confirmed', decided_at=now() WHERE id=$1 AND user_id=$2 AND status='draft' RETURNING record_type,data,source_id",
       [id, req.user.id],
     );
     if (!rows[0]) return res.status(404).json({ error: "Draft not found" });
     if (rows[0].record_type === "publication") {
       const d = rows[0].data;
+      const { rows: sources } = await pool.query(
+        "SELECT source_url,origin FROM browser_imports WHERE id=$1 AND user_id=$2",
+        [rows[0].source_id, req.user.id],
+      );
+      const sourceUrl = sources[0]?.source_url || null;
+      const group = sourceGroup(sourceUrl, sources[0]?.origin);
+      const source = group === "orcid" ? "orcid" : ["du", "mydu"].includes(group) ? "du" : "file";
       await pool.query(
-        `INSERT INTO publications(owner_id,title,year,doi,venue,authors,source,external_id,imported_at)
-         VALUES($1,$2,$3,$4,$5,'','orcid',NULL,now()) ON CONFLICT DO NOTHING`,
-        [req.user.id, String(d.title || "").slice(0, 500), d.year ?? null, d.doi ?? null, String(d.venue || "").slice(0, 300)],
+        `INSERT INTO publications(owner_id,title,year,doi,venue,authors,source,external_id,source_url,imported_at)
+         VALUES($1,$2,$3,$4,$5,'',$6,NULL,$7,now()) ON CONFLICT DO NOTHING`,
+        [req.user.id, String(d.title || "").slice(0, 500), d.year ?? null, d.doi ?? null,
+          String(d.venue || "").slice(0, 300), source, sourceUrl],
       );
     }
     res.json({ status: "confirmed" });

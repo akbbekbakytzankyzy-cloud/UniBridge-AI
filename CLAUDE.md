@@ -12,7 +12,7 @@ This file records current architecture and working conventions. Verify live depl
 ## AI
 
 - Local inference uses Ollama on the same VPS as the API, normally at `http://127.0.0.1:11434`. Chat models and the `bge-m3` embedding model serve different purposes; do not offer the embedding model for chat.
-- Cloud inference uses OpenRouter and the server-side `OPENROUTER_API_KEY`. Selected personal data may be sent only after the user consents in the chat. A configured key is not proof of a successful provider response; the UI distinguishes configured and connected states.
+- Cloud inference uses OpenRouter and the server-side `OPENROUTER_API_KEY`. The saved `cloud_record_ai` grant permits only read-only academic-record tools; a page snapshot still needs per-chat consent. The grant can be revoked in Data access. A configured key is not proof of a successful provider response; the UI distinguishes configured and connected states.
 - The server must not depend on Ollama availability to answer a cloud chat request.
 
 ## Branches and releases
@@ -20,11 +20,11 @@ This file records current architecture and working conventions. Verify live depl
 - `feature/autofill-and-ui` contains the combined colleague work and UI improvements from merge `26b9082`; it is the integration branch for this work.
 - `feature/import-review-summary` and `feature/orcid-import-grounded-chat` are historical inputs. `wip/profile-from-files` is unfinished; do not merge it without review.
 - Pushing code runs CI but does not deploy the VPS. Version tags trigger the desktop release workflow. Make a release only when the owner asks.
-- The ON1X VPS was manually deployed from integration commit `10411a6` on 2 December 2026. The website and API health both returned HTTP 200 from outside the VPS; migrations reached `015`.
+- The ON1X VPS was last verified at commit `8dc00fc` before the 3 December rollout. Check the live commit and migrations before assuming a pushed change is deployed.
 
 ## Data and migrations
 
-- Apply SQL migrations in numerical order from `apps/api/migrations`. Current range is `001`–`015`; never renumber an applied migration.
+- Apply SQL migrations in numerical order from `apps/api/migrations`. Current source range is `001`–`018`; never renumber an applied migration. Migration 016 stores owner-scoped source links, 017 adds opt-in access scopes, and 018 stores bounded public ORCID suggestions and poll state.
 - The new VPS database was initialized separately with a demo account. The former PS Cloud data was test data; no production records were transferred.
 - Keep the colleagues' `AutofillDialog.jsx` as the profile autofill UI. The separate history module records lookup and apply events. The duplicate `Autofill.jsx` is removed.
 
@@ -38,4 +38,4 @@ This file records current architecture and working conventions. Verify live depl
 
 ## Known external dependencies
 
-OpenRouter, Ollama, ORCID, and OneDrive require live credentials or services for end-to-end checks. Scopus and LinkedIn are not integrated. Do not describe stubbed tests as live verification.
+OpenRouter, Ollama, ORCID, OpenAlex, and OneDrive require live services for end-to-end checks. OpenAlex discovery and public ORCID suggestions are opt-in; they never auto-confirm a publication. LinkedIn and ResearchGate are page-import sources, not live API integrations. Do not describe stubbed tests as live verification.

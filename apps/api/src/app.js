@@ -5,6 +5,7 @@ import { tasksRouter } from "./tasks.js";
 import { updatesRouter } from "./updates.js";
 import { cloudAiRouter } from "./cloud-ai.js";
 import { universityAccountsRouter } from "./university-accounts.js";
+import { sourceLinksRouter } from "./source-links.js";
 import {
   browserCaptureRouter,
   browserImportsRouter,
@@ -240,6 +241,7 @@ export async function createApp(
   const aiClient = ai.client || createAIClient({ fetcher: ai.fetcher });
   app.use("/api/ai", aiRouter({ ...ai, pool, aiClient }));
   app.use("/api/university-accounts", universityAccountsRouter(pool));
+  app.use("/api/source-links", sourceLinksRouter(pool));
   app.use("/api/extraction", extractionRouter({ pool, ai: aiClient }));
   app.use("/api/autofill", autofillRouter({ pool, ai: aiClient }));
   app.use("/api/autofill", autofillHistoryRouter({ pool }));

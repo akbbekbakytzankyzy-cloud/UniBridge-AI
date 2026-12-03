@@ -27,7 +27,13 @@ struct Server {
     token: String,
 }
 
-struct ImportCode(Mutex<Option<String>>);
+#[derive(Clone)]
+struct ImportGrant {
+    code: String,
+    host: String,
+}
+
+struct ImportCode(Mutex<Option<ImportGrant>>);
 
 fn random_token() -> String {
     let mut bytes = [0u8; 32];
@@ -95,15 +101,36 @@ fn start_server(app: &AppHandle, token: &str, data_dir: &PathBuf) -> Result<Chil
 }
 
 fn supported_source(url: &Url) -> bool {
-    url.scheme() == "https"
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port().is_none()
-        && matches!(url.host_str(), Some(
-            "du.astanait.edu.kz" | "my-du.astanait.edu.kz" | "lms.astanait.edu.kz"
-            | "linkedin.com" | "www.linkedin.com" | "scopus.com" | "www.scopus.com"
-            | "researchgate.net" | "www.researchgate.net" | "orcid.org"
-        ))
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() || url.port().is_some() {
+        return false;
+    }
+    let Some(host) = url.host_str() else { return false };
+    if host.len() > 253 || host.parse::<std::net::IpAddr>().is_ok() { return false; }
+    if ["localhost", "local", "internal", "lan", "test", "invalid", "example", "onion"]
+        .iter().any(|suffix| host == *suffix || host.ends_with(&format!(".{suffix}"))) { return false; }
+    let parts: Vec<_> = host.split('.').collect();
+    parts.len() >= 2
+        && parts.last().is_some_and(|last| last.len() >= 2 && last.len() <= 63 && last.bytes().all(|b| b.is_ascii_lowercase()))
+        && parts.iter().all(|part| {
+            let bytes = part.as_bytes();
+            !bytes.is_empty() && bytes.len() <= 63
+                && bytes.first().is_some_and(u8::is_ascii_alphanumeric)
+                && bytes.last().is_some_and(u8::is_ascii_alphanumeric)
+                && bytes.iter().all(|b| b.is_ascii_alphanumeric() || *b == b'-')
+        })
+}
+
+fn validate_remote_code(code: &str, source: &str) -> Result<(), String> {
+    let response = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(8))
+        .build()
+        .map_err(|_| "Could not prepare source validation".to_string())?
+        .post(format!("{REMOTE_APP_URL}api/browser-import/validate"))
+        .json(&serde_json::json!({ "token": code, "sourceUrl": source }))
+        .send()
+        .map_err(|_| "Could not reach the UniBridgeAI server".to_string())?;
+    if response.status().is_success() { Ok(()) }
+    else { Err("This source is not attached to your account, or the import code expired".into()) }
 }
 
 fn post_native_capture(code: &str, source: &str, content: &str) -> Result<(), String> {
@@ -131,17 +158,23 @@ async fn open_university_browser(app: AppHandle, state: State<'_, ImportCode>, u
     if code.len() != 64 || !code.bytes().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()) {
         return Err("Generate a fresh import code first".into());
     }
-    let url = Url::parse(&url).map_err(|_| "Invalid university URL")?;
+    let url = Url::parse(&url).map_err(|_| "Invalid source URL")?;
     if !supported_source(&url) { return Err("This website is not supported yet".into()); }
+    let host = url.host_str().ok_or("Source has no domain")?.to_string();
+    let source = format!("{}{}", url.origin().ascii_serialization(), url.path());
+    let check_code = code.clone();
+    tauri::async_runtime::spawn_blocking(move || validate_remote_code(&check_code, &source))
+        .await.map_err(|_| "Source validation failed")??;
+    let grant = ImportGrant { code, host };
     if let Some(existing) = app.get_webview_window("university-source") {
+        *state.0.lock().map_err(|_| "Import window is busy")? = Some(grant);
         existing.navigate(url.clone()).map_err(|e| format!("Could not open the university page: {e}"))?;
         let _ = existing.set_focus();
-        *state.0.lock().map_err(|_| "Import window is busy")? = Some(code);
         return Ok(());
     }
-    *state.0.lock().map_err(|_| "Import window is busy")? = Some(code);
+    *state.0.lock().map_err(|_| "Import window is busy")? = Some(grant);
     WebviewWindowBuilder::new(&app, "university-source", WebviewUrl::External(url))
-        .title("UniBridgeAI · University account")
+        .title("UniBridgeAI · Source page")
         .inner_size(1200.0, 820.0)
         .initialization_script(include_str!("../scripts/du-capture.js"))
         .initialization_script(include_str!("../scripts/page-bridge.js"))
@@ -150,16 +183,42 @@ async fn open_university_browser(app: AppHandle, state: State<'_, ImportCode>, u
         .map_err(|e| format!("Could not open the in-app browser: {e}"))
 }
 
+// This command is callable from an attached remote page. The page can only
+// *request* an import; it cannot send data to the account without a native,
+// trusted confirmation for this exact snapshot.
 #[tauri::command]
-fn capture_university_page(content: String, webview: Webview, code: State<'_, ImportCode>) -> Result<(), String> {
+async fn request_university_page_import(content: String, webview: Webview, app: AppHandle, code: State<'_, ImportCode>) -> Result<(), String> {
     if webview.label() != "university-source" { return Err("Capture is available only in the UniBridgeAI university window".into()); }
     if content.trim().is_empty() || content.encode_utf16().count() > 300_000 { return Err("The page is too large to import (maximum 300,000 characters)".into()); }
     let url = webview.url().map_err(|_| "Could not read the current page")?;
-    if !supported_source(&url) { return Err("This page is outside the supported university and research sites".into()); }
-    let import_code = code.0.lock().map_err(|_| "Import window is busy")?.clone().ok_or("Return to UniBridgeAI and generate a new import code")?;
+    if !supported_source(&url) { return Err("This page is outside the attached HTTPS source".into()); }
+    let grant = code.0.lock().map_err(|_| "Import window is busy")?.clone().ok_or("Return to UniBridgeAI and generate a new import code")?;
+    if url.host_str() != Some(grant.host.as_str()) { return Err("Return to UniBridgeAI to attach and open this website first".into()); }
     let source = format!("{}{}", url.origin().ascii_serialization(), url.path());
-    post_native_capture(&import_code, &source, content.trim())?;
-    *code.0.lock().map_err(|_| "Import window is busy")? = None;
+    let snapshot = content.trim().to_string();
+    let preview: String = snapshot.chars().filter(|ch| *ch == '\n' || !ch.is_control()).take(500).collect();
+    let prompt = format!(
+        "Source: {source}\nText length: {} characters\n\nUntrusted page preview:\n{preview}\n\nSend the full text to your UniBridgeAI account as a pending snapshot for review?",
+        snapshot.chars().count(),
+    );
+    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+    app.dialog()
+        .message(prompt)
+        .title("Confirm page import · UniBridgeAI")
+        .buttons(MessageDialogButtons::OkCancelCustom("Send for review".into(), "Cancel".into()))
+        .show(move |approved| { let _ = sender.send(approved); });
+    let approved = tauri::async_runtime::spawn_blocking(move || receiver.recv_timeout(Duration::from_secs(120)).unwrap_or(false))
+        .await.map_err(|_| "Could not confirm the page import")?;
+    if !approved { return Err("Page import cancelled".into()); }
+    let current = code.0.lock().map_err(|_| "Import window is busy")?.clone();
+    if current.as_ref().is_none_or(|active| active.code != grant.code || active.host != grant.host) {
+        return Err("The selected source changed. Generate a new import code.".into());
+    }
+    let submitted_code = grant.code.clone();
+    tauri::async_runtime::spawn_blocking(move || post_native_capture(&grant.code, &source, &snapshot))
+        .await.map_err(|_| "Could not upload the page")??;
+    let mut active = code.0.lock().map_err(|_| "Import window is busy")?;
+    if active.as_ref().is_some_and(|grant| grant.code == submitted_code) { *active = None; }
     Ok(())
 }
 
@@ -389,7 +448,7 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![open_university_browser, capture_university_page, check_for_updates, open_external_link, verify_legacy_local_account])
+        .invoke_handler(tauri::generate_handler![open_university_browser, request_university_page_import, check_for_updates, open_external_link, verify_legacy_local_account])
         .build(tauri::generate_context!())
         .expect("Failed to launch UniBridgeAI");
     app.run(|handle, event| {

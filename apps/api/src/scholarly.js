@@ -1,10 +1,12 @@
 // Imports a researcher's public publication list from ORCID and OpenAlex.
-// Both are open scholarly APIs; no key is required. Imported rows are always
-// "unverified" and existing rows are never changed.
+// Both expose public scholarly data. Basic OpenAlex queries work without a key,
+// subject to its keyless quota. Imported rows are always "unverified" and
+// existing rows are never changed.
 
 const ORCID_RE = /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/;
 const DOI_RE = /^10\.\d{4,9}\/\S+$/i;
 const MAX_OPENALEX_PAGES = 5;
+const OPENALEX_PAGE_SIZE = 100;
 
 export function normalizeDoi(value) {
   if (typeof value !== "string") return null;
@@ -68,18 +70,20 @@ export async function fetchOrcidWorks(orcid, fetcher = fetch) {
 
 export async function fetchOpenAlexWorks(orcid, fetcher = fetch) {
   const works = [];
-  let cursor = "*";
-  for (let page = 0; cursor && page < MAX_OPENALEX_PAGES; page++) {
+  // Keyless OpenAlex access supports basic paging, while following a cursor
+  // beyond its first page requires an API key. Stay within the public limit.
+  for (let page = 1; page <= MAX_OPENALEX_PAGES; page++) {
     const url = new URL("https://api.openalex.org/works");
-    url.searchParams.set("filter", `author.orcid:${orcid}`);
-    url.searchParams.set("per-page", "200");
-    url.searchParams.set("cursor", cursor);
+    url.searchParams.set("filter", `authorships.author.orcid:${orcid}`);
+    url.searchParams.set("per_page", String(OPENALEX_PAGE_SIZE));
+    url.searchParams.set("page", String(page));
     url.searchParams.set(
       "select",
       "id,doi,display_name,publication_year,primary_location,authorships",
     );
     const data = await getJson(fetcher, url);
-    for (const w of data.results || []) {
+    const results = Array.isArray(data.results) ? data.results : [];
+    for (const w of results) {
       const title = clip(w.display_name, 500);
       if (!title) continue;
       works.push({
@@ -99,7 +103,7 @@ export async function fetchOpenAlexWorks(orcid, fetcher = fetch) {
         source_url: w.id || null,
       });
     }
-    cursor = data.meta?.next_cursor || null;
+    if (results.length < OPENALEX_PAGE_SIZE) break;
   }
   return works;
 }

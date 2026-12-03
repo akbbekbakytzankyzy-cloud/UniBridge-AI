@@ -39,12 +39,14 @@ export function UpdatesBanner({ user, navigate }) {
   const work = works[Math.min(index, works.length - 1)];
 
   async function addWork() {
+    if (!work) return;
     setBusy(true);
     try {
-      await api("/updates/add", { title: work.title, year: work.year, doi: work.doi, venue: work.venue || "" });
+      await api("/updates/add", { put_code: work.put_code });
       toast.success(t("Added to your publications as unverified."));
       setDismissed((s) => new Set(s).add(work.put_code));
       setIndex(0);
+      await load();
     } catch (e) {
       toast.error(e.message);
     } finally {
@@ -52,9 +54,19 @@ export function UpdatesBanner({ user, navigate }) {
     }
   }
 
-  function skip() {
-    setDismissed((s) => new Set(s).add(work.put_code));
-    setIndex(0);
+  async function skip() {
+    if (!work) return;
+    setBusy(true);
+    try {
+      await api("/updates/dismiss", { put_code: work.put_code });
+      setDismissed((s) => new Set(s).add(work.put_code));
+      setIndex(0);
+      await load();
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!state) return null;
@@ -93,12 +105,12 @@ export function UpdatesBanner({ user, navigate }) {
         )}
 
         {state.status === "unavailable" && (
-          <p>{t("ORCID could not be reached right now. We will try again on your next visit.")}</p>
+          <p>{t("ORCID is unavailable right now. The next scheduled check will retry.")}</p>
         )}
 
         {state.status === "ok" && !work && (
           <p>
-            {name}, {t("nothing new in your ORCID record since you last checked.")} {last && <>{" "}{t("Your last publication was added on")} {last}.</>}
+            {name}, {t("No ORCID suggestions need review right now.")} {last && <>{" "}{t("Your last publication was added on")} {last}.</>}
           </p>
         )}
 
@@ -106,8 +118,15 @@ export function UpdatesBanner({ user, navigate }) {
           <>
             <p>
               {name}, {t("your ORCID record has a publication missing from your list:")} <strong>“{work.title}”</strong>
-              {work.year ? ` (${work.year})` : ""}. {last && <>{t("Your last publication was added on")} {last}. </>}{t("Add this publication to your list?")}
+              {work.year ? ` (${work.year})` : ""}. {t("Review this public ORCID work before adding it as unverified.")}
             </p>
+            <div className="updates-provenance">
+              <span>{t("Source: public ORCID works")}</span>
+              {work.doi && <span>DOI: {work.doi}</span>}
+              {work.venue && <span>{work.venue}</span>}
+              {state.checked_at && <span>{t("Last checked")}: {new Date(state.checked_at).toLocaleString(locale)}</span>}
+              <a href={`https://orcid.org/${state.orcid}`} target="_blank" rel="noopener noreferrer">{t("Open ORCID source")}</a>
+            </div>
             {works.length > 1 && (
               <div className="updates-pager">
                 <button type="button" className="secondary" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>{t("Previous")}</button>
@@ -116,14 +135,14 @@ export function UpdatesBanner({ user, navigate }) {
               </div>
             )}
             <div className="updates-actions">
-              <button type="button" onClick={addWork} disabled={busy}>{t("Yes, add")}</button>
-              <button type="button" className="secondary" onClick={skip}>{t("No, thanks")}</button>
+              <button type="button" onClick={addWork} disabled={busy}>{t("Add as unverified")}</button>
+              <button type="button" className="secondary" onClick={skip} disabled={busy}>{t("Dismiss suggestion")}</button>
             </div>
           </>
         )}
 
         <div className="updates-sources">
-          <span>{t("Sources: ORCID (public works) · Scopus: not connected · LinkedIn: not connected")}</span>
+          <span>{t("This check reads public ORCID works only. Imported pages and saved records appear in Academic updates below.")}</span>
         </div>
       </div>
     </section>

@@ -23,6 +23,14 @@ export const ACCESS_LABELS = {
     title: "Track my ORCID updates",
     text: "Reads the public works in my ORCID record to suggest new publications for the What's new banner.",
   },
+  scholarly_discovery: {
+    title: "Search public academic publications",
+    text: "Searches OpenAlex by my name or ORCID only when I also approve each search. I review every publication before adding it. No personal-life or general social web search.",
+  },
+  cloud_record_ai: {
+    title: "Use OpenRouter for questions about my academic records",
+    text: "When I ask about my records, send only the needed academic profile or publication tool results to OpenRouter. Passwords and contact details are excluded. I can turn this off anytime.",
+  },
 };
 
 // The task list needs exactly these three grants.
@@ -64,12 +72,11 @@ function useAccess(enabled) {
   return { scopes, granted, reload, error };
 }
 
-export function DataAccessDialog({ open, onClose, onChanged }) {
-  const { scopes, granted, reload, error } = useAccess(open);
+function AccessSettings({ onChanged }) {
+  const { scopes, granted, reload, error } = useAccess(true);
   const [busy, setBusy] = useState("");
   const toast = useToast();
   const { t } = useI18n();
-  if (!open) return null;
   async function toggle(scope, value) {
     setBusy(scope);
     try {
@@ -83,14 +90,8 @@ export function DataAccessDialog({ open, onClose, onChanged }) {
       setBusy("");
     }
   }
-  // Render into <body>: a transformed card above would trap this fixed overlay.
-  return createPortal(
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={t("Data access")} onMouseDown={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <h2>{t("Data access")}</h2>
-          <button type="button" className="tour-close" aria-label={t("Close")} onClick={onClose}>×</button>
-        </div>
+  return (
+      <>
         <p className="muted">
           {t("You decide what the portal may read. Nothing is read until you allow it, and you can switch any item off at any time.")}
         </p>
@@ -113,6 +114,35 @@ export function DataAccessDialog({ open, onClose, onChanged }) {
           ))}
         </div>
         {scopes && <small className="muted">{t("Currently allowed:")} {granted.size} {t("of")} {Object.keys(ACCESS_LABELS).length}.</small>}
+      </>
+  );
+}
+
+export function DataAccessPage() {
+  const { t } = useI18n();
+  return (
+    <div className="content-column">
+      <section className="panel">
+        <span className="eyebrow">{t("YOUR CHOICES")}</span>
+        <h1>{t("Data access")}</h1>
+        <AccessSettings />
+      </section>
+    </div>
+  );
+}
+
+export function DataAccessDialog({ open, onClose, onChanged }) {
+  const { t } = useI18n();
+  if (!open) return null;
+  // Render into <body>: a transformed card above would trap this fixed overlay.
+  return createPortal(
+    <div className="modal-backdrop" onMouseDown={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={t("Data access")} onMouseDown={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h2>{t("Data access")}</h2>
+          <button type="button" className="tour-close" aria-label={t("Close")} onClick={onClose}>×</button>
+        </div>
+        <AccessSettings onChanged={onChanged} />
       </div>
     </div>
   , document.body);

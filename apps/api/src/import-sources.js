@@ -23,9 +23,9 @@ export function sourceGroup(url, origin = "browser") {
   if (host === "my-du.astanait.edu.kz") return "mydu";
   if (host === "du.astanait.edu.kz") return "du";
   if (host === "lms.astanait.edu.kz") return "lms";
-  if (host.endsWith("scopus.com")) return "scopus";
-  if (host.endsWith("researchgate.net")) return "researchgate";
-  if (host.endsWith("linkedin.com")) return "linkedin";
+  if (host === "scopus.com" || host.endsWith(".scopus.com")) return "scopus";
+  if (host === "researchgate.net" || host.endsWith(".researchgate.net")) return "researchgate";
+  if (host === "linkedin.com" || host.endsWith(".linkedin.com")) return "linkedin";
   if (host === "orcid.org") return "orcid";
   return "other";
 }

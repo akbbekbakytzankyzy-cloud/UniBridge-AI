@@ -5,7 +5,7 @@ import { vector } from "@electric-sql/pglite-pgvector";
 import { createApp } from "../src/app.js";
 import { applyMigrations } from "../src/migrations.js";
 import { hashPassword } from "../src/security.js";
-import { toolRunner } from "../src/assistant-tools.js";
+import { toolRunner, runAssistantWithTools } from "../src/assistant-tools.js";
 
 test("the assistant answers from its own records through read-only tools", async (t) => {
   const db = new PGlite({ extensions: { vector } });
@@ -16,6 +16,8 @@ test("the assistant answers from its own records through read-only tools", async
   const ids = Object.fromEntries((await db.query("SELECT email,id FROM users")).rows.map((r) => [r.email, r.id]));
   await db.query("INSERT INTO publications(owner_id,title,year,verification_status) VALUES($1,'Smart Campus Energy Optimization',2025,'unverified')", [ids["mine@test.edu"]]);
   await db.query("INSERT INTO publications(owner_id,title,year,verification_status) VALUES($1,'Secret Other Persons Paper',2024,'confirmed')", [ids["other@test.edu"]]);
+  const { rows: imported } = await db.query("INSERT INTO browser_imports(user_id,source_url,content,status) VALUES($1,'https://example.com/private','Energy PRIVATE_EMAIL@test.edu +7 700 000 00 00','accepted') RETURNING id", [ids["mine@test.edu"]]);
+  await db.query("INSERT INTO extraction_drafts(user_id,source_id,record_type,data,model,status) VALUES($1,$2,'publication',$3,'test','confirmed')", [ids["mine@test.edu"], imported[0].id, JSON.stringify({ title: "Energy private draft", email: "PRIVATE_DRAFT@test.edu" })]);
   const tools = toolRunner(db, ids["mine@test.edu"]);
   assert.deepEqual(JSON.parse(await tools.run("summarize_my_publications")), {
     total: 1,
@@ -58,6 +60,7 @@ test("the assistant answers from its own records through read-only tools", async
   const toolResult = seen.at(-1);
   assert.match(toolResult, /Smart Campus Energy/);
   assert.doesNotMatch(toolResult, /Secret Other Persons Paper/);
+  assert.doesNotMatch(toolResult, /PRIVATE_EMAIL|PRIVATE_DRAFT|Energy private draft|example\.com\/private/);
   // Nothing was written by the assistant.
   assert.equal((await db.query("SELECT count(*)::int AS n FROM publications")).rows[0].n, 2);
   assert.equal(writes.length, 0);
@@ -72,4 +75,49 @@ test("the assistant answers from its own records through read-only tools", async
   const plainBody = await plain.json();
   assert.equal(plainBody.toolsUsed, undefined);
   assert.equal(plainBody.message.content, "Plain reply");
+});
+
+test("explicit questions use one model answer call and only the signed-in teacher's data", async (t) => {
+  const db = new PGlite({ extensions: { vector } });
+  t.after(() => db.close());
+  await applyMigrations(db);
+  for (const email of ["mine@test.edu", "other@test.edu"])
+    await db.query("INSERT INTO users(email,name,role,password_hash) VALUES($1,$1,'teacher',$2)", [email, await hashPassword("Test-password-123")]);
+  const ids = Object.fromEntries((await db.query("SELECT email,id FROM users")).rows.map((r) => [r.email, r.id]));
+  await db.query("INSERT INTO publications(owner_id,title,year,verification_status) VALUES($1,'My academic paper',2025,'unverified')", [ids["mine@test.edu"]]);
+  await db.query("INSERT INTO publications(owner_id,title,year,verification_status) VALUES($1,'Private colleague paper',2024,'unverified')", [ids["other@test.edu"]]);
+  await db.query("INSERT INTO faculty_profiles(user_id,details) VALUES($1,$2)", [ids["mine@test.edu"], JSON.stringify({ name_latin: "My Academic Name", department: "Physics", phone: "PRIVATE_PHONE" })]);
+  await db.query("INSERT INTO faculty_profiles(user_id,details) VALUES($1,$2)", [ids["other@test.edu"], JSON.stringify({ name_latin: "Other Academic Name", department: "Chemistry" })]);
+
+  const cases = [
+    ["How many of my publications are unverified?", "summarize_my_publications", '"total":1'],
+    ["Сколько у меня публикаций и за какие годы?", "summarize_my_publications", '"2025":1'],
+    ["Менде қанша жарияланым бар және олар қай жылдардан?", "summarize_my_publications", '"2025":1'],
+    ["Which of my publications are not verified yet?", "list_pending_items", "My academic paper"],
+    ["Жарияланымдарымның қайсысы әлі расталмаған?", "list_pending_items", "My academic paper"],
+    ["Кратко расскажи о моем профиле.", "get_my_profile", "My Academic Name"],
+  ];
+  for (const [question, expectedTool, expectedData] of cases) {
+    const calls = [];
+    const ai = { json: async (args) => (calls.push(args), { answer: "Answer [my records]." }) };
+    const out = await runAssistantWithTools({ ai, model: "qwen3:4b", pool: db, userId: ids["mine@test.edu"], question });
+    assert.deepEqual(out.tools, [expectedTool], question);
+    assert.equal(calls.length, 1, question);
+    assert.deepEqual(calls[0].schema.required, ["answer"], question);
+    assert.ok(calls[0].user.includes(expectedData), question);
+    assert.doesNotMatch(calls[0].user, /Private colleague paper|Other Academic Name|PRIVATE_PHONE/, question);
+  }
+
+  for (const question of [
+    "How many publications does my colleague have?",
+    "Why are my publications unverified?",
+    "What should I update in my profile?",
+  ]) {
+    const calls = [];
+    const ai = { json: async (args) => (calls.push(args), { tool: null, args: {}, answer: "Needs a normal answer." }) };
+    const out = await runAssistantWithTools({ ai, model: "qwen3:4b", pool: db, userId: ids["mine@test.edu"], question });
+    assert.deepEqual(out.tools, [], question);
+    assert.equal(calls.length, 1, question);
+    assert.ok(calls[0].schema.required.includes("tool"), question);
+  }
 });

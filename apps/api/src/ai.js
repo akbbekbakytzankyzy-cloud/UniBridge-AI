@@ -271,8 +271,19 @@ export function aiRouter({
         // answer /api/tags. Only local models need the Ollama catalogue.
         // A legacy model field is accepted but never selects the provider. Data
         // from records or an imported source only goes to cloud with consent.
-        const needsConsent = Boolean(v.sourceId || ["tools", "my_records"].includes(v.grounding));
-        cloud = Boolean(apiKey && (!needsConsent || v.cloudConsent === true));
+        const recordQuestion = ["tools", "my_records"].includes(v.grounding);
+        const needsConsent = Boolean(v.sourceId || recordQuestion);
+        let storedRecordConsent = false;
+        if (apiKey && v.grounding === "tools" && v.cloudConsent === undefined && pool && req.user?.id) {
+          const { rows } = await pool.query(
+            "SELECT granted FROM data_access WHERE owner_id=$1 AND scope='cloud_record_ai'",
+            [req.user.id],
+          );
+          storedRecordConsent = rows[0]?.granted === true;
+        }
+        // A saved grant applies only to read-only academic record tools. Legacy
+        // full-record requests and page imports need explicit chat consent.
+        cloud = Boolean(apiKey && (!needsConsent || v.cloudConsent === true || (v.grounding === "tools" && !v.sourceId && storedRecordConsent)));
         if (!cloud && !localEnabled)
           return res.status(503).json({
             error: "The local model is not enabled on the server.",

@@ -4,21 +4,30 @@ import { runAssistantWithTools } from "../src/assistant-tools.js";
 
 test("assistant tool loop can run on the cloud provider", async () => {
   const calls = [];
+  const queries = [];
   const ai = {
     json: async (args) => {
       calls.push(args);
-      return { tool: null, args: {}, answer: "Two publications are unverified." };
+      return { answer: "Two publications are unverified [my publications]." };
     },
   };
   const out = await runAssistantWithTools({
     ai,
     provider: "cloud",
     model: "anthropic/claude-sonnet-5.5",
-    pool: null,
+    pool: { query: async (sql, params) => {
+      queries.push({ sql, params });
+      return { rows: [{ year: 2025, verification_status: "unverified", count: 2 }] };
+    } },
     userId: "u1",
-    question: "How many publications are unverified?",
+    question: "How many of my publications are unverified?",
   });
-  assert.equal(out.answer, "Two publications are unverified.");
+  assert.equal(out.answer, "Two publications are unverified [my publications].");
+  assert.deepEqual(out.tools, ["summarize_my_publications"]);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].schema.required, ["answer"]);
+  assert.match(calls[0].user, /"unverified":2/);
+  assert.deepEqual(queries[0].params, ["u1"]);
   assert.equal(calls[0].provider, "cloud");
   assert.equal(calls[0].model, "anthropic/claude-sonnet-5.5");
   assert.equal(calls[0].maxTokens, 1024);

@@ -37,7 +37,7 @@ export const TOUR_STEPS = [
     title: "Review imported information",
     text: "Review imported snapshots before accepting them. Accepted data can be used for profile autofill.",
     target: null,
-    page: "University accounts",
+    page: "Link attachment",
   },
   {
     title: "Need this guide again?",

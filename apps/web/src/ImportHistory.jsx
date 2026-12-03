@@ -224,7 +224,7 @@ export function ImportAllPanel({ onDone }) {
     setError("");
     setMessage("");
     try {
-      const { code } = await api("/browser-imports/code", {});
+      const { code } = await api("/browser-imports/code", { sourceUrl: url });
       await invoke("open_university_browser", { url, code });
     } catch (e) {
       setError(String(e.message || e));

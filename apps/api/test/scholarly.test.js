@@ -88,7 +88,10 @@ test("publication import and record-grounded chat", async (t) => {
     const u = new URL(url);
     if (offline) throw new Error("network down");
     if (u.hostname === "api.openalex.org") {
-      assert.equal(u.searchParams.get("filter"), `author.orcid:${ORCID}`);
+      assert.equal(u.searchParams.get("filter"), `authorships.author.orcid:${ORCID}`);
+      assert.equal(u.searchParams.get("per_page"), "100");
+      assert.equal(u.searchParams.get("page"), "1");
+      assert.equal(u.searchParams.has("cursor"), false);
       return Response.json(openAlexPage);
     }
     if (u.hostname === "pub.orcid.org") return Response.json(orcidWorks);
@@ -101,16 +104,9 @@ test("publication import and record-grounded chat", async (t) => {
     const body = JSON.parse(options.body);
     chats.push(body);
     if (body.format) {
-      const calls = chats.filter((entry) => entry.format).length;
       return Response.json({
         done: true,
-        message: {
-          content: JSON.stringify(
-            calls === 1
-              ? { tool: "summarize_my_publications", args: {}, answer: null }
-              : { tool: null, args: {}, answer: "You have 4 publications." },
-          ),
-        },
+        message: { content: JSON.stringify({ answer: "You have 4 publications." }) },
         done_reason: "stop",
       });
     }
@@ -208,11 +204,11 @@ test("publication import and record-grounded chat", async (t) => {
   assert.equal(reply.message.content, "You have 4 publications.");
   assert.deepEqual(reply.toolsUsed, ["summarize_my_publications"]);
   const toolPrompts = chats.filter((entry) => entry.format);
-  assert.equal(toolPrompts.length, 2);
+  assert.equal(toolPrompts.length, 1);
   assert.ok(toolPrompts.every((entry) => entry.options.num_ctx === 4096));
   assert.ok(toolPrompts.every((entry) => entry.options.num_predict === 350));
-  assert.match(toolPrompts[1].messages[1].content, /\"total\":4/);
-  assert.match(toolPrompts[1].messages[1].content, /\"2024\":1/);
+  assert.match(toolPrompts[0].messages[1].content, /\"total\":4/);
+  assert.match(toolPrompts[0].messages[1].content, /\"2024\":1/);
   assert.doesNotMatch(JSON.stringify(toolPrompts), /\+7 700|hire_date|employment_fraction|Synthetic study of matching/);
   const plain = await (await ask(teacher, "none")).json();
   assert.equal(plain.grounding, null);

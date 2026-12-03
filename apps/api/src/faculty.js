@@ -1,7 +1,9 @@
 import { Router } from "express";
 import { readFileSync } from "node:fs";
+import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { importPublications } from "./scholarly.js";
+import { discoverOpenAlex, fetchOpenAlexWorkById } from "./scholarly-discovery.js";
 export const profileSchema = JSON.parse(
   readFileSync(
     new URL("../../../schema/profile_schema.json", import.meta.url),
@@ -62,6 +64,29 @@ const publicationInput = z
     source: z.enum(["manual", "openalex"]).default("manual"),
   })
   .strict();
+const discoveryInput = z.discriminatedUnion("searchBy", [
+  z.object({
+    searchBy: z.literal("name"),
+    value: z.string().trim().min(3).max(120),
+    allowPublicLookup: z.literal(true),
+  }).strict(),
+  z.object({
+    searchBy: z.literal("orcid"),
+    value: z.string().regex(/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/),
+    allowPublicLookup: z.literal(true),
+  }).strict(),
+  z.object({
+    searchBy: z.literal("author_id"),
+    value: z.string().regex(/^A\d+$/),
+    allowPublicLookup: z.literal(true),
+  }).strict(),
+]);
+const confirmDiscoveryInput = z.object({
+  workId: z.string().regex(/^W\d+$/),
+  allowPublicLookup: z.literal(true),
+  confirmAdd: z.literal(true),
+}).strict();
+const publicationKey = (value) => String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
 export function csvCell(value) {
   let s = String(value ?? "");
   if (/^[\s\u0000-\u001f]*[=+@-]/.test(s) || /^[\t\r\n]/.test(s)) s = "'" + s;
@@ -145,6 +170,86 @@ export function facultyRouter(pool, { fetcher = fetch } = {}) {
       [req.user.id],
     );
     res.json({ publications: rows });
+  });
+  // Explicit, read-only discovery. A name first resolves possible authors;
+  // the user then picks an author ID (or supplies an ORCID) to see works.
+  router.post("/publications/discover", rateLimit({
+    windowMs: 60_000,
+    limit: 6,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+  }), async (req, res) => {
+    const input = discoveryInput.parse(req.body);
+    const { rows: consent } = await pool.query(
+      "SELECT granted FROM data_access WHERE owner_id=$1 AND scope='scholarly_discovery'",
+      [req.user.id],
+    );
+    if (!consent[0]?.granted)
+      return res.status(403).json({ error: "Allow scholarly discovery before searching OpenAlex." });
+    let found;
+    try {
+      found = await discoverOpenAlex(input, fetcher);
+    } catch {
+      return res.status(503).json({ error: "OpenAlex is unavailable. Try again later." });
+    }
+    if (found.publications.length) {
+      const { rows } = await pool.query(
+        "SELECT title,doi FROM publications WHERE owner_id=$1",
+        [req.user.id],
+      );
+      const knownDoi = new Set(rows.map((row) => String(row.doi || "").toLowerCase()).filter(Boolean));
+      const knownTitle = new Set(rows.map((row) => publicationKey(row.title)).filter(Boolean));
+      found.publications = found.publications.map((work) => ({
+        ...work,
+        already_saved: Boolean((work.doi && knownDoi.has(work.doi)) || knownTitle.has(publicationKey(work.title))),
+      }));
+    }
+    res.json(found);
+  });
+  router.post("/publications/discover/add", rateLimit({
+    windowMs: 60_000,
+    limit: 12,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+  }), async (req, res) => {
+    const { workId } = confirmDiscoveryInput.parse(req.body);
+    const { rows: consent } = await pool.query(
+      "SELECT granted FROM data_access WHERE owner_id=$1 AND scope='scholarly_discovery'",
+      [req.user.id],
+    );
+    if (!consent[0]?.granted)
+      return res.status(403).json({ error: "Allow scholarly discovery before adding a work." });
+    let work;
+    try {
+      work = await fetchOpenAlexWorkById(workId, fetcher);
+    } catch {
+      return res.status(503).json({ error: "OpenAlex could not verify this work. Try again later." });
+    }
+    const { rows } = await pool.query(
+      `INSERT INTO publications(owner_id,title,year,doi,venue,authors,source,external_id,source_url,imported_at)
+       SELECT $1,$2,$3,$4,$5,$6,'openalex',$7,$8,now()
+       WHERE EXISTS (SELECT 1 FROM data_access WHERE owner_id=$1 AND scope='scholarly_discovery' AND granted)
+         AND NOT EXISTS (
+           SELECT 1 FROM publications WHERE owner_id=$1 AND (
+             doi IS NOT NULL AND doi=$4
+             OR source='openalex' AND external_id=$7
+             OR lower(regexp_replace(btrim(title), '[[:space:]]+', ' ', 'g')) =
+                lower(regexp_replace(btrim($2), '[[:space:]]+', ' ', 'g'))
+           )
+         )
+       ON CONFLICT DO NOTHING RETURNING *`,
+      [req.user.id, work.title, work.year, work.doi, work.venue, work.authors, work.id, work.source_url],
+    );
+    if (!rows.length) {
+      const { rows: latestConsent } = await pool.query(
+        "SELECT granted FROM data_access WHERE owner_id=$1 AND scope='scholarly_discovery'",
+        [req.user.id],
+      );
+      if (!latestConsent[0]?.granted)
+        return res.status(403).json({ error: "Allow scholarly discovery before adding a work." });
+      return res.status(409).json({ error: "This publication is already saved." });
+    }
+    res.status(201).json({ publication: rows[0] });
   });
   router.post("/publications", async (req, res) => {
     const v = publicationInput.parse(req.body);

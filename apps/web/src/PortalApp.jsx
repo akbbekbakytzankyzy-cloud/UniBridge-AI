@@ -8,8 +8,9 @@ import { CommandPalette, ThemeToggle } from "./ui.jsx";
 import { HelpPage } from "./Help.jsx";
 import { GuidedTour, TOUR_STEPS } from "./Tour.jsx";
 import { AutofillHistory } from "./AutofillHistory.jsx";
-import { NotificationsPanel, TaskListsPage } from "./Tasks.jsx";
+import { DataAccessPage, NotificationsPanel, TaskListsPage } from "./Tasks.jsx";
 import { UpdatesBanner } from "./UpdatesBanner.jsx";
+import { AcademicUpdates } from "./AcademicUpdates.jsx";
 import UniversityAccounts from "./UniversityAccounts.jsx";
 import { LanguageSelect, useI18n } from "./i18n.jsx";
 import {
@@ -400,7 +401,7 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
           </span>
         </div>
       </div>
-      <UpdatesBanner user={user} navigate={navigate} />
+      {teacher && <UpdatesBanner user={user} navigate={navigate} />}
       <NotificationsPanel navigate={navigate} />
       <section className="welcome-banner">
         <div>
@@ -467,27 +468,7 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
               ))}
             </div>
           </section>
-          <section className="panel">
-            <div className="section-heading">
-              <h2>{t("Academic updates")}</h2>
-              <span className="tag neutral">{t("Not published yet")}</span>
-            </div>
-            <div className="update-empty">
-              <span className="empty-icon">
-                <Icon name="calendar" size={26} />
-              </span>
-              <div>
-                <h3>{t("Your campus updates will appear here")}</h3>
-                <p>{t("Announcements and academic deadlines will appear when published in UniBridgeAI.")}</p>
-                <button
-                  className="text-button"
-                  onClick={() => navigate("Link attachment")}
-                >
-                  {t("Open university services")} <Icon name="arrow" size={15} />
-                </button>
-              </div>
-            </div>
-          </section>
+          {teacher && <AcademicUpdates navigate={navigate} />}
         </div>
         <div>
           <section className="ai-card">
@@ -526,39 +507,6 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
           </section>
         </div>
       </div>
-    </>
-  );
-}
-function UniversityLinks() {
-  const { t } = useI18n();
-  return (
-    <>
-      <PageHeading
-        title={t("Link attachment")}
-        description={t("Official AITU services, clearly separated from your UniBridgeAI workspace.")}
-      />
-      <div className="cards">
-        {externalLinks.map((l) => (
-          <section className="panel link-card" key={l.name}>
-            <span className="system-monogram">{l.short}</span>
-            <h2>{l.name}</h2>
-            <p>{t(l.description)}</p>
-            <span className="tag neutral">{t("External resource")}</span>
-            <a
-              className="button secondary"
-              href={l.url}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {t("Open website")} <Icon name="external" size={16} />
-            </a>
-          </section>
-        ))}
-      </div>
-      <section className="panel">
-        <h2>{t("About these links")}</h2>
-        <p>{t("These links are optional references. UniBridgeAI manages its own accounts, courses and records. No DU or LMS API is used.")}</p>
-      </section>
     </>
   );
 }
@@ -618,7 +566,7 @@ export default function PortalApp() {
     [loading, setLoading] = useState(true),
     [page, setPage] = useState(() =>
       new URLSearchParams(window.location.search).has("onedrive")
-        ? "University accounts"
+        ? "Link attachment"
         : "Dashboard",
     ),
     [summary, setSummary] = useState(null),
@@ -657,6 +605,20 @@ export default function PortalApp() {
       })
       .finally(() => setLoading(false));
   }, []);
+  useEffect(() => {
+    if (!user?.id) return;
+    try {
+      if (localStorage.getItem(`ub-tour-seen:${user.id}`) !== "1") setTourOpen(true);
+    } catch {
+      // Private browsing may deny storage; the guide is still available via ?.
+    }
+  }, [user?.id]);
+  const closeTour = () => {
+    setTourOpen(false);
+    if (user?.id) {
+      try { localStorage.setItem(`ub-tour-seen:${user.id}`, "1"); } catch { /* optional preference */ }
+    }
+  };
   useEffect(() => {
     if (!user) return;
     const events = new EventSource("/api/events");
@@ -730,7 +692,8 @@ export default function PortalApp() {
       title: teacher ? "FACULTY" : "PERSONAL",
       items: [
         ["My profile", "profile"],
-        ["University accounts", "link"],
+        ["Link attachment", "link"],
+        ["Data access", "shield"],
         ...(teacher
           ? [
               ["Publications", "research"],
@@ -744,7 +707,6 @@ export default function PortalApp() {
       title: "CAMPUS",
       items: [
         ["Services & requests", "services"],
-        ["Link attachment", "link"],
       ],
     },
     {
@@ -919,9 +881,9 @@ export default function PortalApp() {
         open={tourOpen}
         steps={TOUR_STEPS.filter((s) => teacher || !s.teacherOnly)}
         navigate={navigate}
-        onClose={() => setTourOpen(false)}
+        onClose={closeTour}
         onOpenFaq={() => {
-          setTourOpen(false);
+          closeTour();
           navigate("Help & FAQ");
         }}
       />
@@ -1032,7 +994,8 @@ export default function PortalApp() {
           {page === "Timetable" && <Timetable user={user} />}
           {page === "Academic records" && <AcademicRecords user={user} />}
           {page === "Services & requests" && <ServiceRequests />}
-          {page === "Link attachment" && <UniversityLinks />}
+          {page === "Link attachment" && <UniversityAccounts />}
+          {page === "Data access" && <DataAccessPage />}
           {page === "Autofill history" && teacher && <AutofillHistory />}
           {page === "Task lists" && (
             <TaskListsPage listId={taskListId} navigate={navigate} />
@@ -1040,7 +1003,6 @@ export default function PortalApp() {
           {page === "Help & FAQ" && (
             <HelpPage teacher={teacher} navigate={navigate} />
           )}
-          {page === "University accounts" && <UniversityAccounts />}
           {[
             "Study plan",
             "Registration",
