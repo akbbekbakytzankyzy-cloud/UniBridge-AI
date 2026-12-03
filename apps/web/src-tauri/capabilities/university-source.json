@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/remote-schema.json",
+  "identifier": "unibridge-university-source",
+  "description": "Remote pages can request import only; every upload requires trusted native confirmation, an attached HTTPS host, and a matching one-time code.",
+  "windows": ["university-source"],
+  "remote": {
+    "urls": ["https://*/*"]
+  },
+  "permissions": ["allow-request-university-page-import"]
+}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
 import { Icon } from "./icons.jsx";
+import { Skeleton, useNoticeToast } from "./ui.jsx";
 export default function Courses({ user, onCount }) {
   const [courses, setCourses] = useState([]),
     [selected, setSelected] = useState(null),
@@ -8,6 +9,7 @@ export default function Courses({ user, onCount }) {
     [query, setQuery] = useState(""),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
+    _toast = useNoticeToast(notice),
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true);
   async function refresh() {
@@ -74,11 +76,6 @@ export default function Courses({ user, onCount }) {
           {error}
         </p>
       )}
-      {notice && (
-        <p className="notice" role="status">
-          {notice}
-        </p>
-      )}
       {!selected ? (
         <>
           <div className="page-heading">
@@ -97,7 +94,7 @@ export default function Courses({ user, onCount }) {
             UniBridgeAI.
           </div>
           {loading ? (
-            <p className="empty">Loading courses…</p>
+            <Skeleton lines={3} label="Loading courses" />
           ) : courses.length ? (
             <div className="cards course-list">
               {courses.map((c, i) => (

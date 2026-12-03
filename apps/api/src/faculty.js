@@ -1,6 +1,10 @@
 import { Router } from "express";
 import { readFileSync } from "node:fs";
+import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
+import { importPublications } from "./scholarly.js";
+import { discoverOpenAlex, fetchOpenAlexWorkById } from "./scholarly-discovery.js";
+import { publicationResourcesRouter } from "./publication-resources.js";
 export const profileSchema = JSON.parse(
   readFileSync(
     new URL("../../../schema/profile_schema.json", import.meta.url),
@@ -35,7 +39,10 @@ const profileInput = z
     ...Object.fromEntries(
       Object.entries(profileSchema.collections).map(([key, c]) => [
         key,
-        z.array(objectFor(c.fields)).max(100),
+        // Sections added later stay optional, so older clients never erase them.
+        ["employment", "projects", "materials"].includes(key)
+          ? z.array(objectFor(c.fields)).max(200).optional()
+          : z.array(objectFor(c.fields)).max(100),
       ]),
     ),
   })
@@ -55,8 +62,32 @@ const publicationInput = z
       .transform((v) => v.toLowerCase() || null),
     venue: z.string().trim().max(300),
     authors: z.string().trim().max(2000),
+    source: z.enum(["manual", "openalex"]).default("manual"),
   })
   .strict();
+const discoveryInput = z.discriminatedUnion("searchBy", [
+  z.object({
+    searchBy: z.literal("name"),
+    value: z.string().trim().min(3).max(120),
+    allowPublicLookup: z.literal(true),
+  }).strict(),
+  z.object({
+    searchBy: z.literal("orcid"),
+    value: z.string().regex(/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/),
+    allowPublicLookup: z.literal(true),
+  }).strict(),
+  z.object({
+    searchBy: z.literal("author_id"),
+    value: z.string().regex(/^A\d+$/),
+    allowPublicLookup: z.literal(true),
+  }).strict(),
+]);
+const confirmDiscoveryInput = z.object({
+  workId: z.string().regex(/^W\d+$/),
+  allowPublicLookup: z.literal(true),
+  confirmAdd: z.literal(true),
+}).strict();
+const publicationKey = (value) => String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
 export function csvCell(value) {
   let s = String(value ?? "");
   if (/^[\s\u0000-\u001f]*[=+@-]/.test(s) || /^[\t\r\n]/.test(s)) s = "'" + s;
@@ -78,17 +109,19 @@ export function snapshotCsv(snapshot) {
   }
   return "\uFEFF" + rows.map((r) => r.map(csvCell).join(";")).join("\r\n");
 }
-export function facultyRouter(pool) {
+export function facultyRouter(pool, { fetcher = fetch } = {}) {
   const router = Router();
+  const importing = new Set();
   router.use((req, res, next) =>
     req.user.role === "teacher"
       ? next()
       : res.status(403).json({ error: "Faculty access required" }),
   );
   router.get("/schema", (req, res) => res.json(profileSchema));
+  router.use("/publications", publicationResourcesRouter(pool));
   router.get("/profile", async (req, res) => {
     const { rows } = await pool.query(
-      "SELECT details,education,training,awards,revision,updated_at FROM faculty_profiles WHERE user_id=$1",
+      "SELECT details,education,training,awards,employment,projects,materials,revision,updated_at FROM faculty_profiles WHERE user_id=$1",
       [req.user.id],
     );
     res.json({
@@ -97,6 +130,9 @@ export function facultyRouter(pool) {
         education: [],
         training: [],
         awards: [],
+        employment: [],
+        projects: [],
+        materials: [],
         revision: 0,
       },
     });
@@ -104,10 +140,12 @@ export function facultyRouter(pool) {
   router.put("/profile", async (req, res) => {
     const v = profileInput.parse(req.body);
     const { rows } = await pool.query(
-      `INSERT INTO faculty_profiles(user_id,details,education,training,awards)
-      SELECT $1,$2::jsonb,$3::jsonb,$4::jsonb,$5::jsonb WHERE $6=0 OR EXISTS(SELECT 1 FROM faculty_profiles WHERE user_id=$1)
-      ON CONFLICT(user_id) DO UPDATE SET details=EXCLUDED.details,education=EXCLUDED.education,training=EXCLUDED.training,awards=EXCLUDED.awards,revision=faculty_profiles.revision+1,updated_at=now()
-      WHERE faculty_profiles.revision=$6 RETURNING details,education,training,awards,revision,updated_at`,
+      `INSERT INTO faculty_profiles(user_id,details,education,training,awards,employment,projects,materials)
+      SELECT $1,$2::jsonb,$3::jsonb,$4::jsonb,$5::jsonb,COALESCE($7::jsonb,'[]'),COALESCE($8::jsonb,'[]'),COALESCE($9::jsonb,'[]') WHERE $6=0 OR EXISTS(SELECT 1 FROM faculty_profiles WHERE user_id=$1)
+      ON CONFLICT(user_id) DO UPDATE SET details=EXCLUDED.details,education=EXCLUDED.education,training=EXCLUDED.training,awards=EXCLUDED.awards,
+        employment=COALESCE($7::jsonb,faculty_profiles.employment),projects=COALESCE($8::jsonb,faculty_profiles.projects),materials=COALESCE($9::jsonb,faculty_profiles.materials),
+        revision=faculty_profiles.revision+1,updated_at=now()
+      WHERE faculty_profiles.revision=$6 RETURNING details,education,training,awards,employment,projects,materials,revision,updated_at`,
       [
         req.user.id,
         JSON.stringify(v.details),
@@ -115,6 +153,9 @@ export function facultyRouter(pool) {
         JSON.stringify(v.training),
         JSON.stringify(v.awards),
         v.revision,
+        v.employment ? JSON.stringify(v.employment) : null,
+        v.projects ? JSON.stringify(v.projects) : null,
+        v.materials ? JSON.stringify(v.materials) : null,
       ],
     );
     if (!rows.length)
@@ -132,13 +173,137 @@ export function facultyRouter(pool) {
     );
     res.json({ publications: rows });
   });
+  // Explicit, read-only discovery. A name first resolves possible authors;
+  // the user then picks an author ID (or supplies an ORCID) to see works.
+  router.post("/publications/discover", rateLimit({
+    windowMs: 60_000,
+    limit: 6,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+  }), async (req, res) => {
+    const input = discoveryInput.parse(req.body);
+    const { rows: consent } = await pool.query(
+      "SELECT granted FROM data_access WHERE owner_id=$1 AND scope='scholarly_discovery'",
+      [req.user.id],
+    );
+    if (!consent[0]?.granted)
+      return res.status(403).json({ error: "Allow scholarly discovery before searching OpenAlex." });
+    let found;
+    try {
+      found = await discoverOpenAlex(input, fetcher);
+    } catch (error) {
+      const status = error.upstreamStatus;
+      const message = status === 429 ? "OpenAlex request limit reached. Please retry shortly."
+        : status === 400 ? "OpenAlex rejected the search parameters. Please report this search."
+        : status === 401 || status === 403 ? "OpenAlex denied this request. The server access configuration needs checking."
+        : error.name === "TimeoutError" || error.name === "AbortError" ? "OpenAlex did not respond in time. Please retry."
+        : "OpenAlex is unavailable. Try again later.";
+      return res.status(status === 429 ? 429 : 503).json({ error: message });
+    }
+    if (found.publications.length) {
+      const { rows } = await pool.query(
+        "SELECT title,doi FROM publications WHERE owner_id=$1",
+        [req.user.id],
+      );
+      const knownDoi = new Set(rows.map((row) => String(row.doi || "").toLowerCase()).filter(Boolean));
+      const knownTitle = new Set(rows.map((row) => publicationKey(row.title)).filter(Boolean));
+      found.publications = found.publications.map((work) => ({
+        ...work,
+        already_saved: Boolean((work.doi && knownDoi.has(work.doi)) || knownTitle.has(publicationKey(work.title))),
+      }));
+    }
+    res.json(found);
+  });
+  router.post("/publications/discover/add", rateLimit({
+    windowMs: 60_000,
+    limit: 12,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+  }), async (req, res) => {
+    const { workId } = confirmDiscoveryInput.parse(req.body);
+    const { rows: consent } = await pool.query(
+      "SELECT granted FROM data_access WHERE owner_id=$1 AND scope='scholarly_discovery'",
+      [req.user.id],
+    );
+    if (!consent[0]?.granted)
+      return res.status(403).json({ error: "Allow scholarly discovery before adding a work." });
+    let work;
+    try {
+      work = await fetchOpenAlexWorkById(workId, fetcher);
+    } catch {
+      return res.status(503).json({ error: "OpenAlex could not verify this work. Try again later." });
+    }
+    const { rows } = await pool.query(
+      `INSERT INTO publications(owner_id,title,year,doi,venue,authors,source,external_id,source_url,imported_at)
+       SELECT $1,$2,$3,$4,$5,$6,'openalex',$7,$8,now()
+       WHERE EXISTS (SELECT 1 FROM data_access WHERE owner_id=$1 AND scope='scholarly_discovery' AND granted)
+         AND NOT EXISTS (
+           SELECT 1 FROM publications WHERE owner_id=$1 AND (
+             doi IS NOT NULL AND doi=$4
+             OR source='openalex' AND external_id=$7
+             OR lower(regexp_replace(btrim(title), '[[:space:]]+', ' ', 'g')) =
+                lower(regexp_replace(btrim($2), '[[:space:]]+', ' ', 'g'))
+           )
+         )
+       ON CONFLICT DO NOTHING RETURNING *`,
+      [req.user.id, work.title, work.year, work.doi, work.venue, work.authors, work.id, work.source_url],
+    );
+    if (!rows.length) {
+      const { rows: latestConsent } = await pool.query(
+        "SELECT granted FROM data_access WHERE owner_id=$1 AND scope='scholarly_discovery'",
+        [req.user.id],
+      );
+      if (!latestConsent[0]?.granted)
+        return res.status(403).json({ error: "Allow scholarly discovery before adding a work." });
+      return res.status(409).json({ error: "This publication is already saved." });
+    }
+    res.status(201).json({ publication: rows[0] });
+  });
   router.post("/publications", async (req, res) => {
     const v = publicationInput.parse(req.body);
     const { rows } = await pool.query(
-      "INSERT INTO publications(owner_id,title,year,doi,venue,authors) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",
-      [req.user.id, v.title, v.year, v.doi, v.venue, v.authors],
+      "INSERT INTO publications(owner_id,title,year,doi,venue,authors,source) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *",
+      [req.user.id, v.title, v.year, v.doi, v.venue, v.authors, v.source],
     );
     res.status(201).json({ publication: rows[0] });
+  });
+  router.put("/publications/:id", async (req, res) => {
+    const id = z.uuid().parse(req.params.id);
+    const v = publicationInput.parse(req.body);
+    const { rows } = await pool.query(
+      "UPDATE publications SET title=$3,year=$4,doi=$5,venue=$6,authors=$7 WHERE id=$1 AND owner_id=$2 RETURNING *",
+      [id, req.user.id, v.title, v.year, v.doi, v.venue, v.authors],
+    );
+    if (!rows.length)
+      return res.status(404).json({ error: "Publication not found" });
+    res.json({ publication: rows[0] });
+  });
+  router.post("/publications/import", async (req, res) => {
+    z.object({}).strict().parse(req.body ?? {});
+    const { rows } = await pool.query(
+      "SELECT details->>'orcid' AS orcid FROM faculty_profiles WHERE user_id=$1",
+      [req.user.id],
+    );
+    const orcid = rows[0]?.orcid;
+    if (!orcid)
+      return res.status(409).json({
+        error: "Save your ORCID in My profile before importing publications.",
+      });
+    if (importing.has(req.user.id))
+      return res.status(429).json({ error: "An import is already running." });
+    importing.add(req.user.id);
+    try {
+      const result = await importPublications(pool, req.user.id, orcid, fetcher);
+      if (result.errors.length === 2)
+        return res.status(502).json({
+          error:
+            "ORCID and OpenAlex could not be reached. Check the internet connection and try again.",
+          ...result,
+        });
+      res.json(result);
+    } finally {
+      importing.delete(req.user.id);
+    }
   });
   router.delete("/publications/:id", async (req, res) => {
     const { rows } = await pool.query(
