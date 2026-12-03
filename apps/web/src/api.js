@@ -2,11 +2,19 @@ export async function api(
   path,
   body,
   method = body === undefined ? "GET" : "POST",
+  { signal, timeoutMs = 145000 } = {},
 ) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, timeoutMs);
+  try {
   const response = await fetch("/api" + path, {
     method,
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal: controller.signal,
   });
   // Reverse proxies can return HTML (for example on a 502). Keep the HTTP
   // status instead of surfacing an opaque JSON syntax error to the user.
@@ -29,4 +37,13 @@ export async function api(
     );
   }
   return data;
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error(signal?.aborted
+      ? "Request cancelled. You can send another message."
+      : "The request timed out. Check your connection and try again.");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
 }
