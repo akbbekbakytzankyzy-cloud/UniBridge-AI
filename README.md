@@ -73,7 +73,7 @@ The shared deployment runs on the ON1X Cloud VPS:
 - Services: Nginx serves the web build and proxies `/api/` to the local Node.js API. PostgreSQL 17 with pgvector runs in Docker on loopback; Ollama runs on the VPS for local AI.
 - Deployment: pushing code runs CI, but does not deploy the VPS. Version tags trigger the desktop installer workflow. Server secrets are kept in `/opt/unibridge/.env`.
 
-The server currently runs integration commit `10411a6` with database migrations through `015`. The 2 December 2026 rollout was manual and did not create a desktop release.
+The site and API were updated manually on 3 December 2026 from the integration branch, with database migrations through `018`. This did not create a desktop installer release; new desktop page-capture permissions require a later desktop build.
 
 The former PS Cloud test deployment was removed from its provider dashboard on 2 December 2026. Current web and desktop source does not call it. See [`docs/SERVER_DEPLOYMENT_STATUS.md`](docs/SERVER_DEPLOYMENT_STATUS.md) for migration details and verification.
 

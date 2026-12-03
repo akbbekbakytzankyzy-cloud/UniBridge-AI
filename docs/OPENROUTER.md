@@ -41,10 +41,11 @@ Provider routing requests `data_collection: deny`; this is not a claim of zero
 retention. A failed or timed-out cloud request falls back to the local model when
 it is available; only one local generation runs at a time per API process.
 
-The UI shows which side answers. Sending saved profile fields, publications or imported
-pages to the cloud requires the consent checkbox for that conversation; general questions
-send only the conversation and system prompt. Without consent, record-based questions
-use the local model. Configure a spending limit for the key in
+The UI shows which side answers. General questions send only the conversation and
+system prompt. For read-only academic-record tools, the user can approve the current
+chat or save the `cloud_record_ai` grant under Data access. Imported page snapshots
+still require a separate per-chat consent checkbox. Without the relevant consent,
+record-based questions use the local model. Configure a spending limit for the key in
 OpenRouter. Multiple users of one server share its key and costs.
 
 Background jobs (data reading, autofill, field mapping, embeddings) call models through

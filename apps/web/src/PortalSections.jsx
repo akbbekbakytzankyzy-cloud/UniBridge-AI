@@ -639,6 +639,18 @@ export function StudentProfile({ user }) {
 }
 // The assistant side panel. It knows the page the user is on and sends that
 // label with each question. Cloud is offered first, local second.
+// Keep model output as React text, while rendering its common emphasis marks.
+// No HTML from a provider response is interpreted or inserted into the page.
+function assistantText(content) {
+  return content.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**"))
+      return <strong key={index}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith("`") && part.endsWith("`"))
+      return <code key={index}>{part.slice(1, -1)}</code>;
+    return part;
+  });
+}
+
 export function AIWorkspace({ teacher = false, page = "", onClose }) {
   const { t } = useI18n();
   const [connection, setConnection] = useState(null);
@@ -867,7 +879,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
         )}
         {messages.map((m, i) => (
           <div className={"bubble " + m.role} key={i}>
-            <div className="bubble-text">{m.content}</div>
+            <div className="bubble-text">{m.role === "assistant" ? assistantText(m.content) : m.content}</div>
             {(m.toolsUsed?.length > 0 || m.grounding || m.truncated || m.fallback) && (
               <small className="bubble-meta">
                 {m.toolsUsed?.length > 0 && <>{t("Looked up:")} {m.toolsUsed.join(", ")}. </>}
