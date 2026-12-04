@@ -6898,3 +6898,85 @@ li {
   height: 26px;
   max-width: 84px;
 }
+
+/* Vivid pass: brighter surfaces, coloured headings and section bars (faculty review) */
+:root {
+  --brand-navy: #1e3a8a;
+  --brand-blue: #2563eb;
+  --brand-teal: #0f9f8f;
+  --brand-violet: #7c3aed;
+  --brand-pink: #db2777;
+  --brand-amber: #f59e0b;
+  --muted: #5b6b82;
+}
+:root:not([data-theme="dark"]) {
+  color: #1e293b;
+  background: linear-gradient(180deg, #e8f0ff 0%, #f3f0ff 55%, #fff4ec 100%) fixed;
+}
+:root:not([data-theme="dark"]) .topbar {
+  background: linear-gradient(90deg, #1e3a8a 0%, #2563eb 55%, #0f9f8f 100%);
+  border-bottom: none;
+  box-shadow: 0 6px 18px -12px rgba(30, 58, 138, 0.6);
+}
+.topbar .breadcrumb,
+.topbar .breadcrumb strong,
+.topbar .breadcrumb span {
+  color: #ffffff;
+}
+h1 {
+  color: var(--brand-navy);
+}
+h2 {
+  color: #1d4ed8;
+}
+h3 {
+  color: #0f766e;
+}
+.panel {
+  position: relative;
+  background: #ffffff;
+  border: 1px solid #dbe4f5;
+  border-top: none;
+  box-shadow: 0 12px 26px -18px rgba(30, 58, 138, 0.35);
+}
+.panel::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 5px;
+  border-radius: 12px 12px 0 0;
+  background: linear-gradient(90deg, #2563eb, #0f9f8f 50%, #7c3aed);
+}
+.nav-label {
+  color: #0f766e;
+}
+.sidebar-footer .account-name strong {
+  color: var(--brand-navy);
+}
+.stat-card {
+  border-top: 5px solid var(--brand-blue);
+}
+.stat-card:nth-child(2) {
+  border-top-color: var(--brand-teal);
+}
+.stat-card:nth-child(3) {
+  border-top-color: var(--brand-violet);
+}
+.stat-card:nth-child(4) {
+  border-top-color: var(--brand-pink);
+}
+.stat-card strong {
+  background: linear-gradient(90deg, #1e3a8a, #7c3aed);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.button,
+button.primary,
+.primary {
+  background: linear-gradient(90deg, #2563eb, #0f9f8f);
+  color: #ffffff;
+  border: none;
+}
