@@ -43,7 +43,15 @@ const externalLinks = [
     description: "University news, information and resources.",
   },
 ];
-function Brand({ caption = "DIGITAL CAMPUS" }) {
+function PartnerLogos() {
+  return (
+    <div className="partner-logos" aria-label="Partner institutions">
+      <img src="/brand/university-logo.png" alt="Astana IT University" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+      <img src="/brand/mit-logo.png" alt="MIT" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+    </div>
+  );
+}
+function Brand({ caption = "DIGITAL CAMPUS", partners = true }) {
   return (
     <div className="brand">
       <span className="brand-symbol">
@@ -57,10 +65,7 @@ function Brand({ caption = "DIGITAL CAMPUS" }) {
         UniBridge<span className="brand-ai">AI</span>
         <small>{caption}</small>
       </div>
-      <div className="partner-logos" aria-label="Partner institutions">
-        <img src="/brand/university-logo.png" alt="Astana IT University" onError={(e) => { e.currentTarget.style.display = "none"; }} />
-        <img src="/brand/mit-logo.png" alt="MIT" onError={(e) => { e.currentTarget.style.display = "none"; }} />
-      </div>
+      {partners && <PartnerLogos />}
     </div>
   );
 }
@@ -792,7 +797,7 @@ export default function PortalApp() {
           >
             <Icon name="menu" />
           </button>
-          <Brand caption="DIGITAL CAMPUS · AITU" />
+          <Brand caption="DIGITAL CAMPUS · AITU" partners={false} />
         </div>
         <nav aria-label={t("Main navigation")}>
           {groups.map((g) => {
@@ -919,6 +924,7 @@ export default function PortalApp() {
           >
             <Icon name="menu" />
           </button>
+          <PartnerLogos />
           <div className="breadcrumb">
             {t("Campus")} <span>/</span> <strong>{t(pageLabel(page))}</strong>
           </div>
