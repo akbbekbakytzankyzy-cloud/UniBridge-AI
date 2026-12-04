@@ -7015,3 +7015,30 @@ button.primary,
   padding: 4px 10px;
   height: 44px;
 }
+
+/* Phones: keep the top bar inside the screen width */
+@media (max-width: 720px) {
+  .topbar {
+    gap: 8px;
+    padding: 0 10px;
+    overflow: hidden;
+  }
+  .topbar .breadcrumb {
+    display: none;
+  }
+  .topbar > .partner-logos {
+    gap: 6px;
+    margin-right: 0;
+    padding: 0;
+  }
+  .topbar > .partner-logos img {
+    height: 22px;
+    max-width: 62px;
+  }
+  .topbar .language-select {
+    max-width: 62px;
+  }
+  .topbar .global-search {
+    display: none;
+  }
+}
