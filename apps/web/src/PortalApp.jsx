@@ -835,8 +835,7 @@ export default function PortalApp() {
         <div className="sidebar-footer">
           <div className="avatar">{user.name.slice(0, 1)}</div>
           <div className="account-name">
-            <strong>{user.name}</strong>
-            <small>{t(teacher ? "Faculty account" : "Student account")}</small>
+            <strong>{t(teacher ? "Faculty account" : "Student account")}</strong>
             {"__TAURI_INTERNALS__" in window && (
               <button
                 type="button"
