@@ -6880,14 +6880,21 @@ li {
   gap: 12px;
 }
 
-/* Keep partner logos inside the sidebar: own row under the brand name */
+/* Partner logos: small, centred row under the brand name in the sidebar */
 .brand:has(.partner-logos) {
   flex-wrap: wrap;
-  row-gap: 6px;
+  row-gap: 8px;
 }
 .brand .partner-logos {
   flex-basis: 100%;
-  padding: 6px 0 0;
+  justify-content: center;
+  gap: 16px;
+  padding: 4px 0 2px;
   max-width: 100%;
   overflow: hidden;
+  opacity: 0.85;
+}
+.brand .partner-logos img {
+  height: 26px;
+  max-width: 84px;
 }
