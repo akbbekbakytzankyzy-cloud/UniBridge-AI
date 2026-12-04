@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Noto+Sans:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Montserrat:wght@600;700;800&family=Noto+Sans:wght@400;500;600;700;800&display=swap');
 :root {
   font-family: "Noto Sans", "Segoe UI", system-ui, sans-serif;
   color: #23334d;
@@ -6760,4 +6760,72 @@ a:focus-visible {
   .task-actions {
     margin-bottom: 76px;
   }
+}
+
+/* ---- Visual refresh: stronger headings, colour and Title Case labels ---- */
+:root {
+  --brand-navy: #1e3a8a;
+  --brand-teal: #0f9f8f;
+  --brand-ink: #1f2a44;
+}
+h1, h2, h3, h4,
+.nav-label,
+.nav span,
+.button,
+button {
+  text-transform: capitalize;
+}
+h1, h2, h3, .panel-title, .brand div {
+  font-family: "Montserrat", "Noto Sans", "Segoe UI", system-ui, sans-serif;
+}
+h1 {
+  font-size: 2.1rem;
+  font-weight: 800;
+  color: var(--brand-navy);
+  letter-spacing: -0.01em;
+}
+h2 {
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--brand-navy);
+}
+h3 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--brand-teal);
+}
+body,
+p,
+label,
+td,
+li {
+  color: var(--brand-ink);
+}
+.panel {
+  border-top: 4px solid var(--brand-teal);
+}
+.brand div {
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+.brand-ai {
+  color: var(--brand-teal);
+}
+.partner-logos {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 4px;
+}
+.partner-logos img {
+  height: 34px;
+  width: auto;
+  max-width: 96px;
+  object-fit: contain;
+}
+.app-credit {
+  padding: 8px 14px 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--muted);
 }

@@ -57,6 +57,10 @@ function Brand({ caption = "DIGITAL CAMPUS" }) {
         UniBridge<span className="brand-ai">AI</span>
         <small>{caption}</small>
       </div>
+      <div className="partner-logos" aria-label="Partner institutions">
+        <img src="/brand/university-logo.png" alt="Astana IT University" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+        <img src="/brand/mit-logo.png" alt="MIT" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+      </div>
     </div>
   );
 }
@@ -827,6 +831,7 @@ export default function PortalApp() {
             );
           })}
         </nav>
+        <div className="app-credit">Developed by Gulnara Abitova. Created within the AI and Data Science Course of MIT.</div>
         <div className="sidebar-footer">
           <div className="avatar">{user.name.slice(0, 1)}</div>
           <div className="account-name">
