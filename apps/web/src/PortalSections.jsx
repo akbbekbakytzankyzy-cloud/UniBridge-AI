@@ -765,9 +765,12 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
   return (
     <div className="assistant">
       <header className="assistant-head">
-        <div>
+        <div className="assistant-title-row">
+          <img className="assistant-avatar-img assistant-avatar-lg" src="/brand/assistant-avatar.png" alt="" width="44" height="44" />
+          <div>
           <h2>{t("AI assistant")}</h2>
           <p className="assistant-context">{t("Looking at:")} {page ? t(page) : "UniBridgeAI"}</p>
+          </div>
         </div>
         <div className="assistant-controls">
           <span className={"assistant-status " + (connectionVerified ? "ok" : "off")} title={connectionLabel}>

@@ -1042,7 +1042,7 @@ export default function PortalApp() {
           aria-controls="assistant-panel"
           onClick={() => setAssistantOpen(true)}
         >
-          <Icon name="ai" size={20} />
+          <img className="assistant-avatar-img" src="/brand/assistant-avatar.png" alt="" width="28" height="28" />
           <span>{t("Assistant")}</span>
         </button>
       )}

@@ -6860,3 +6860,22 @@ li {
 .stat-card small {
   font-size: 12px;
 }
+
+/* Assistant avatar */
+.assistant-avatar-img {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #e0ecff;
+  flex: 0 0 auto;
+}
+.assistant-avatar-lg {
+  width: 44px;
+  height: 44px;
+}
+.assistant-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
