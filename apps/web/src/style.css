@@ -6879,3 +6879,15 @@ li {
   align-items: center;
   gap: 12px;
 }
+
+/* Keep partner logos inside the sidebar: own row under the brand name */
+.brand:has(.partner-logos) {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.brand .partner-logos {
+  flex-basis: 100%;
+  padding: 6px 0 0;
+  max-width: 100%;
+  overflow: hidden;
+}
