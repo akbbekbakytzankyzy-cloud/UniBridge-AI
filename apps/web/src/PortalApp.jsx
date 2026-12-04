@@ -388,7 +388,7 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
         <div>
           <p className="eyebrow">{t("YOUR DIGITAL UNIVERSITY")}</p>
           <h1>
-            {t("Welcome back,")} {user.name.split(" ")[0]}
+            {t("Welcome back")}
             <span className="greeting-dot">.</span>
           </h1>
           <p>{t("Everything you need for your university day, in one place.")}</p>

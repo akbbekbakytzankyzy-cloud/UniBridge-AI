@@ -71,7 +71,7 @@ export function UpdatesBanner({ user, navigate }) {
 
   if (!state) return null;
 
-  const name = user?.name || t("there");
+  const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
   const last = state.last_filled
     ? new Date(state.last_filled).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" })
     : null;
@@ -87,7 +87,7 @@ export function UpdatesBanner({ user, navigate }) {
         {state.status === "consent_required" && (
           <>
             <p>
-              {name}, {t("allow the portal to check your public ORCID record. It will tell you about new works missing from your publications. Nothing is added without your answer.")}
+              {cap(t("allow the portal to check your public ORCID record. It will tell you about new works missing from your publications. Nothing is added without your answer."))}
             </p>
             <div className="updates-actions">
               <button type="button" onClick={allowOrcid} disabled={busy}>{t("Allow ORCID updates")}</button>
@@ -110,14 +110,14 @@ export function UpdatesBanner({ user, navigate }) {
 
         {state.status === "ok" && !work && (
           <p>
-            {name}, {t("No ORCID suggestions need review right now.")} {last && <>{" "}{t("Your last publication was added on")} {last}.</>}
+            {t("No ORCID suggestions need review right now.")} {last && <>{" "}{t("Your last publication was added on")} {last}.</>}
           </p>
         )}
 
         {state.status === "ok" && work && (
           <>
             <p>
-              {name}, {t("your ORCID record has a publication missing from your list:")} <strong>“{work.title}”</strong>
+              {cap(t("your ORCID record has a publication missing from your list:"))} <strong>“{work.title}”</strong>
               {work.year ? ` (${work.year})` : ""}. {t("Review this public ORCID work before adding it as unverified.")}
             </p>
             <div className="updates-provenance">
