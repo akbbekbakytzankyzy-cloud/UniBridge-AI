@@ -139,6 +139,12 @@ export function DataAccessPage() {
 
 export function DataAccessDialog({ open, onClose, onChanged }) {
   const { t } = useI18n();
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
   if (!open) return null;
   // Render into <body>: a transformed card above would trap this fixed overlay.
   return createPortal(
@@ -194,7 +200,8 @@ function TaskFlow({ date, count, onDone, onClose }) {
       const missingNow = TASK_SCOPES.filter((s) => !granted.has(s));
       setMissing(missingNow);
       if (missingNow.length) {
-        setChoices(Object.fromEntries(TASK_SCOPES.map((s) => [s, true])));
+        // Boxes show what is really granted: already-allowed ones are ticked, the rest are not.
+        setChoices(Object.fromEntries(TASK_SCOPES.map((s) => [s, granted.has(s)])));
         setStep("permission");
       } else {
         await generate();
