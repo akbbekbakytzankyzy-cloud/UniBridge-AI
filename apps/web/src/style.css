@@ -6829,3 +6829,34 @@ li {
   line-height: 1.4;
   color: var(--muted);
 }
+
+/* ---- Dashboard emphasis: larger greeting, campus headline, breadcrumb and stat figures ---- */
+.dashboard-heading h1 {
+  font-size: 3rem;
+  line-height: 1.1;
+}
+.welcome-banner h2 {
+  font-size: 2.2rem;
+  line-height: 1.15;
+}
+.breadcrumb {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--brand-navy);
+}
+.breadcrumb strong {
+  font-size: 15px;
+  color: var(--brand-teal);
+}
+.stat-card {
+  font-size: 15px;
+}
+.stat-card strong {
+  font-family: "Montserrat", "Noto Sans", system-ui, sans-serif;
+  font-size: 44px;
+  font-weight: 800;
+  color: var(--brand-navy);
+}
+.stat-card small {
+  font-size: 12px;
+}
