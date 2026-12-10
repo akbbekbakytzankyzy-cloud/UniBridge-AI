@@ -119,7 +119,7 @@ async function tokenRequest(cfg, params) {
     throw new Error(
       data.error === "invalid_grant"
         ? "Microsoft sign-in expired. Connect OneDrive again."
-        : "Microsoft did not accept the sign-in",
+        : `Microsoft did not accept the sign-in (HTTP ${response.status}, ${String(data.error || "no error code").slice(0, 80)})`,
     );
   return data;
 }
@@ -273,15 +273,27 @@ const pkce = (verifier) => createHash("sha256").update(verifier).digest("base64u
 export function onedriveCallbackRouter(pool, cfg) {
   const router = Router();
   router.get("/", async (req, res) => {
+    // Logs the reason for a failed sign-in (no tokens or codes), so the server
+    // journal shows which step failed. The browser still gets a generic message.
+    const fail = (reason) => {
+      console.warn(`[onedrive] sign-in failed: ${reason}`);
+      return res.redirect(302, "/?onedrive=error");
+    };
     const done = (status) => res.redirect(302, `/?onedrive=${status}`);
     const state = typeof req.query.state === "string" ? req.query.state : "";
     const code = typeof req.query.code === "string" ? req.query.code : "";
-    if (!/^[a-f0-9]{64}$/.test(state)) return done("error");
+    if (!/^[a-f0-9]{64}$/.test(state)) return fail("state parameter missing or malformed");
     const { rows } = await pool.query(
       "DELETE FROM onedrive_auth_states WHERE state_hash=$1 AND expires_at>now() RETURNING user_id,code_verifier",
       [tokenHash(state)],
     );
-    if (!rows[0] || !code) return done(req.query.error === "access_denied" ? "denied" : "error");
+    if (!rows[0]) return fail("state expired (over 10 minutes) or already used");
+    if (!code) {
+      if (req.query.error === "access_denied") return done("denied");
+      const microsoftError = String(req.query.error || "no error").slice(0, 80);
+      const description = String(req.query.error_description || "").slice(0, 300);
+      return fail(`Microsoft returned no code: ${microsoftError} ${description}`.trim());
+    }
     try {
       const t = await tokenRequest(cfg, {
         grant_type: "authorization_code",
@@ -289,7 +301,7 @@ export function onedriveCallbackRouter(pool, cfg) {
         redirect_uri: cfg.redirectUri,
         code_verifier: rows[0].code_verifier,
       });
-      if (!t.refresh_token) return done("error");
+      if (!t.refresh_token) return fail("Microsoft returned no refresh_token; check that offline_access is granted and admin consent is given");
       let name = "";
       try {
         const me = await graph(cfg, t.access_token, "/me?$select=displayName,userPrincipalName");
@@ -303,8 +315,8 @@ export function onedriveCallbackRouter(pool, cfg) {
         [rows[0].user_id, name, encrypt(cfg, t.refresh_token)],
       );
       done("connected");
-    } catch {
-      done("error");
+    } catch (error) {
+      fail(String(error?.message || error).slice(0, 300));
     }
   });
   return router;
