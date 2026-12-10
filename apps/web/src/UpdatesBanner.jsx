@@ -43,7 +43,10 @@ export function UpdatesBanner({ user, navigate }) {
     setBusy(true);
     try {
       await api("/updates/add", { put_code: work.put_code });
-      toast.success(t("Added to your publications as unverified."));
+      toast.success(t("Added to your publications as unverified."), {
+        label: t("Open in Publications"),
+        onClick: () => navigate("Publications"),
+      });
       setDismissed((s) => new Set(s).add(work.put_code));
       setIndex(0);
       await load();

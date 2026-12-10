@@ -23,16 +23,17 @@ export function ToastProvider({ children }) {
     [],
   );
   const push = useCallback(
-    (message, tone) => {
+    (message, tone, action) => {
       const id = nextId.current++;
-      setItems((list) => [...list.slice(-2), { id, message, tone }]);
+      setItems((list) => [...list.slice(-2), { id, message, tone, action }]);
       setTimeout(() => dismiss(id), 4200);
     },
     [dismiss],
   );
+  // Optional action, e.g. { label, onClick }: clicking the message runs it and closes the toast.
   const value = useMemo(
     () => ({
-      success: (m) => push(m, "success"),
+      success: (m, action) => push(m, "success", action),
       error: (m) => push(m, "error"),
       info: (m) => push(m, "info"),
     }),
@@ -45,7 +46,21 @@ export function ToastProvider({ children }) {
         {items.map((item) => (
           <div key={item.id} className={"toast " + item.tone} role="status">
             <span className="toast-dot" aria-hidden="true" />
-            <span>{item.message}</span>
+            {item.action ? (
+              <button
+                type="button"
+                className="toast-link"
+                onClick={() => {
+                  dismiss(item.id);
+                  item.action.onClick();
+                }}
+              >
+                <span>{item.message}</span>
+                <span className="toast-link-hint">{item.action.label}</span>
+              </button>
+            ) : (
+              <span>{item.message}</span>
+            )}
             <button
               type="button"
               className="toast-close"

@@ -5,6 +5,7 @@ import { ToastProvider, applyTheme, readTheme } from "./ui.jsx";
 import { LocaleProvider } from "./i18n.jsx";
 import "@fontsource-variable/plus-jakarta-sans";
 import "./style.css";
+import "./canvas.css";
 applyTheme(readTheme());
 // In the desktop app, links to other sites open in the system browser instead of doing nothing.
 document.addEventListener(

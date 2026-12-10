@@ -7042,3 +7042,32 @@ button.primary,
     display: none;
   }
 }
+
+/* Toast action link (keeps the clickable ORCID notification working) */
+.toast-link {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.toast-link:hover:not(:disabled) {
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+.toast-link-hint {
+  color: #7c3aed;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: underline;
+}

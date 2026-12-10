@@ -797,7 +797,7 @@ export default function PortalApp() {
           >
             <Icon name="menu" />
           </button>
-          <Brand caption="DIGITAL CAMPUS · AITU" partners={false} />
+          <Brand caption="DIGITAL CAMPUS" partners={false} />
         </div>
         <nav aria-label={t("Main navigation")}>
           {groups.map((g) => {

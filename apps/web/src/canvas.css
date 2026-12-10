@@ -1,0 +1,1135 @@
+/* =====================================================================
+   Canvas layout: an editorial, light composition.
+   - Sidebar: white, hairline dividers, expandable sections (AITU menu).
+   - Pages: a large statement headline, a clear reading column, flat
+     sections separated by hairlines, no heavy cards (MIT composition).
+   - Palette stays navy / blue with the violet gradient as the accent.
+   Loaded last; layout behaviour (drawer, collapse, grid) is unchanged.
+   ===================================================================== */
+
+:root {
+  --cv-ink: #152a48;
+  --cv-text: #2b3a52;
+  --cv-muted: #5d6b82;
+  --cv-line: #e4e9f1;
+  --cv-accent: #2563eb;
+  --cv-grad: linear-gradient(120deg, #2563eb 0%, #0ea5e9 100%);
+}
+
+/* ---- Page canvas: white with a faint colour wash in the corner ---- */
+.shell .main-column {
+  background:
+    radial-gradient(900px 420px at 100% -10%, rgba(14, 165, 233, 0.07), transparent 60%),
+    radial-gradient(700px 380px at 0% 0%, rgba(37, 99, 235, 0.06), transparent 60%),
+    #ffffff;
+}
+.shell .workspace {
+  max-width: 1180px;
+  padding: 0 clamp(20px, 4vw, 56px) 72px;
+  gap: 28px;
+}
+
+/* ---- Topbar: a thin white bar with a hairline ---- */
+.shell .topbar {
+  background: #ffffff;
+  border-bottom: 1px solid var(--cv-line);
+  box-shadow: none;
+  min-height: 64px;
+}
+.shell .topbar::after {
+  display: none;
+}
+.shell .breadcrumb {
+  font-size: 14px;
+  color: var(--cv-muted);
+}
+.shell .breadcrumb strong {
+  color: var(--cv-ink);
+  font-weight: 600;
+}
+.shell .global-search {
+  background: #f5f7fb;
+  border: 1px solid var(--cv-line);
+  border-radius: 6px;
+  box-shadow: none;
+}
+.shell .global-search input {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* ---- Sidebar: AITU-style menu ---- */
+.shell .sidebar {
+  background: #ffffff;
+  border-right: 1px solid var(--cv-line);
+  box-shadow: none;
+}
+.shell .sidebar-head {
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--cv-line);
+}
+.shell .sidebar nav {
+  padding: 4px 0 16px;
+}
+.shell .sidebar .nav-group {
+  border-bottom: 1px solid var(--cv-line);
+  margin: 0;
+  padding: 0;
+}
+.shell .sidebar .nav-label.nav-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--cv-ink);
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  box-shadow: none;
+}
+.shell .sidebar .nav-label.nav-toggle:hover {
+  background: #f7f9fc;
+}
+.shell .sidebar .nav-label.nav-toggle svg {
+  color: var(--cv-muted);
+  transition: transform 0.2s ease;
+}
+.shell .sidebar .nav-group.is-open .nav-label.nav-toggle svg {
+  transform: rotate(180deg);
+}
+.shell .sidebar .nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 20px 11px 24px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--cv-text);
+  font-size: 14.5px;
+  font-weight: 500;
+  text-align: left;
+}
+.shell .sidebar .nav:hover {
+  background: #f7f9fc;
+  color: var(--cv-ink);
+}
+.shell .sidebar .nav.active {
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 #0ea5e9;
+}
+.shell .sidebar .nav svg {
+  color: var(--cv-muted);
+}
+.shell .sidebar .nav.active svg {
+  color: #2563eb;
+}
+.shell .sidebar .app-credit {
+  padding: 16px 20px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--cv-muted);
+  border-bottom: 1px solid var(--cv-line);
+}
+.shell .sidebar .sidebar-footer {
+  padding: 16px 20px;
+  border-top: 0;
+  background: #ffffff;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+/* ---- Page headings: a statement, not a card ---- */
+.page-heading,
+.dashboard-heading {
+  position: relative;
+  margin: 0 0 36px;
+  padding: clamp(40px, 6vw, 72px) 0 32px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--cv-line);
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--cv-ink);
+  overflow: visible;
+}
+.page-heading::before,
+.dashboard-heading::before,
+.page-heading::after,
+.dashboard-heading::after {
+  display: none;
+}
+.page-heading h1,
+.dashboard-heading h1 {
+  color: var(--cv-ink);
+  font-family: var(--font-display);
+  font-size: clamp(38px, 5vw, 64px);
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  max-width: 18ch;
+  margin: 0;
+  background: none;
+  -webkit-text-fill-color: var(--cv-ink);
+}
+.page-heading p,
+.dashboard-heading p {
+  color: var(--cv-muted);
+  font-size: 18px;
+  line-height: 1.6;
+  max-width: 58ch;
+  margin: 18px 0 0;
+}
+.page-heading .eyebrow,
+.dashboard-heading .eyebrow {
+  color: var(--cv-accent);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  margin: 0 0 18px;
+}
+.dashboard-heading .greeting-dot {
+  background: var(--cv-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.dashboard-heading .today-label,
+.dashboard-heading time {
+  color: var(--cv-muted);
+}
+
+/* ---- Sections: flat panels divided by hairlines ---- */
+.panel,
+.stat-card,
+.link-card,
+.service-card,
+.course,
+.autofill-card,
+.quick-panel,
+.connections-card,
+.ai-card {
+  background: #ffffff;
+  border: 1px solid var(--cv-line);
+  border-radius: 6px;
+  box-shadow: none;
+}
+.panel h2,
+.section-heading h2 {
+  font-family: var(--font-display);
+  color: var(--cv-ink);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.stat-card {
+  padding: 20px 22px;
+}
+.stat-card strong,
+.stat-value {
+  font-family: var(--font-display);
+  color: var(--cv-ink);
+}
+
+/* AI companion: a clean card with a gradient rule, not a dark block */
+.ai-card {
+  background: #ffffff;
+  color: var(--cv-text);
+  border-left: 4px solid transparent;
+  border-image: var(--cv-grad) 1;
+}
+.ai-card h2,
+.ai-card h3,
+.ai-card strong {
+  color: var(--cv-ink);
+}
+.ai-card p {
+  color: var(--cv-muted);
+}
+
+/* ---- Buttons: sharper, one gradient for primary actions ---- */
+.shell button:not(.secondary):not(.text-button):not(.icon-button):not(.toast-close):not(.toast-link):not(.nav-toggle):not(.avatar):not(.nav):not(.quick-item):not(.sidebar-toggle):not(.menu-toggle):not(.stat-card):not(.link-card):not(.service-card):not(.course):not(.search-results):not(.link-button),
+.shell .button:not(.secondary) {
+  background: var(--cv-grad);
+  color: #ffffff;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: 0 8px 18px -14px rgba(37, 99, 235, 0.8);
+}
+.shell button.secondary,
+.shell .button.secondary {
+  border-radius: 6px;
+  border: 1px solid var(--cv-line);
+  background: #ffffff;
+  color: var(--cv-ink);
+  box-shadow: none;
+}
+
+/* ---- Quick access and stat grids: even, quiet ---- */
+.quick-item {
+  border: 1px solid var(--cv-line);
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: none;
+}
+.quick-item:hover {
+  border-color: #bfdbfe;
+  background: #f7fbff;
+  transform: none;
+}
+.quick-icon,
+.ai-card-icon,
+.stat-card .stat-icon {
+  border-radius: 6px;
+}
+
+/* ---- Login: a light editorial hero instead of a dark block ---- */
+.login .intro {
+  background:
+    radial-gradient(640px 360px at 0% 0%, rgba(37, 99, 235, 0.10), transparent 60%),
+    radial-gradient(560px 340px at 100% 100%, rgba(14, 165, 233, 0.12), transparent 60%),
+    #ffffff;
+  color: var(--cv-ink);
+}
+.login .login-story h1 {
+  color: var(--cv-ink);
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.04;
+  -webkit-text-fill-color: var(--cv-ink);
+  background: none;
+}
+.login .login-story p,
+.login .login-bottom {
+  color: var(--cv-muted);
+}
+.login .login-story .pill {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-radius: 6px;
+}
+
+/* ---- Mobile: keep the hierarchy, tighten the rhythm ---- */
+@media (max-width: 720px) {
+  .shell .workspace {
+    padding: 0 16px 56px;
+  }
+  .page-heading,
+  .dashboard-heading {
+    padding: 32px 0 24px;
+    margin-bottom: 24px;
+  }
+  .page-heading h1,
+  .dashboard-heading h1 {
+    font-size: 36px;
+  }
+  .page-heading p,
+  .dashboard-heading p {
+    font-size: 16px;
+  }
+}
+
+/* ---- Overrides for leftover accents from earlier layers ---- */
+.shell .sidebar .nav-group,
+.shell .sidebar .nav-label.nav-toggle {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background-image: none !important;
+}
+.shell .sidebar .nav-group {
+  border-bottom: 1px solid var(--cv-line) !important;
+  background: #ffffff !important;
+}
+.shell .sidebar .nav.active {
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+  box-shadow: inset 3px 0 0 #0ea5e9 !important;
+  border-radius: 0 !important;
+}
+.shell .sidebar .sidebar-head .brand small {
+  letter-spacing: 0.06em;
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+.shell .topbar {
+  background: #ffffff !important;
+  border-image: none !important;
+  border-bottom: 1px solid var(--cv-line) !important;
+  box-shadow: none !important;
+  background-image: none !important;
+}
+.shell .topbar::before,
+.shell .topbar::after {
+  display: none !important;
+}
+.shell .workspace .panel {
+  border-top: 1px solid var(--cv-line) !important;
+  border-image: none !important;
+}
+.shell .workspace .panel::before,
+.shell .workspace .panel::after {
+  display: none !important;
+}
+
+/* ---- Sidebar: AITU-style section titles, clean active state, brand fits ---- */
+.shell .sidebar .nav-label.nav-toggle {
+  background: #ffffff !important;
+  text-transform: none !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+}
+.shell .sidebar .nav.active::before,
+.shell .sidebar .nav.active::after {
+  display: none !important;
+}
+.shell .sidebar-head .brand > div:first-child,
+.shell .sidebar-head .brand strong {
+  font-size: 20px;
+}
+.shell .sidebar-head {
+  gap: 10px;
+  padding-right: 12px;
+}
+
+/* ---- AI assistant launcher stays a soft, round pill ---- */
+.shell .assistant-fab,
+.assistant-fab {
+  border-radius: 999px !important;
+  background: linear-gradient(120deg, #2563eb 0%, #0ea5e9 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 14px 30px -12px rgba(37, 99, 235, 0.75) !important;
+}
+
+/* ---- Brand block fits the sidebar: the caption wraps inside the column ---- */
+.shell .sidebar-head {
+  min-width: 0;
+}
+.shell .sidebar-head .brand {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.shell .sidebar-head .brand small {
+  white-space: normal !important;
+  line-height: 1.35;
+  max-width: 100%;
+}
+
+/* ---- Brand name fits the column width ---- */
+.shell .sidebar-head .brand > div:first-child,
+.shell .sidebar-head .brand strong {
+  font-size: 18px !important;
+  white-space: nowrap;
+}
+
+/* ---- Brand block: name and caption sized to the sidebar column ---- */
+.shell .sidebar .brand > div {
+  font-size: 17px !important;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  min-width: 0;
+}
+.shell .sidebar .brand > div > small {
+  display: block;
+  font-size: 9.5px !important;
+  letter-spacing: 0.06em;
+  margin-top: 4px;
+}
+
+/* =====================================================================
+   Depth: blue-tinted outlines, layered blue shadows and light gradient
+   surfaces, so blocks sit on the page instead of looking drawn flat.
+   ===================================================================== */
+:root {
+  --cv-outline: #bcd0f2;
+  --cv-shadow-blue: rgba(37, 99, 235, 0.22);
+  --cv-shadow-violet: rgba(14, 165, 233, 0.18);
+}
+
+/* Sections: blue outline, two-layer shadow, a faint top highlight */
+.shell .workspace .panel,
+.shell .workspace .connections-card,
+.shell .workspace .quick-panel,
+.shell .workspace .ai-card {
+  border: 1px solid var(--cv-outline) !important;
+  background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(21, 42, 72, 0.05),
+    0 14px 30px -18px var(--cv-shadow-blue) !important;
+}
+
+/* Stat tiles: a visible colour wash with a bold top rule */
+.shell .stat-card {
+  border: 1px solid var(--cv-outline) !important;
+  background: linear-gradient(160deg, #ffffff 0%, #eef5ff 100%) !important;
+  box-shadow: 0 10px 22px -16px var(--cv-shadow-blue) !important;
+  border-top: 3px solid transparent !important;
+  border-image: none !important;
+  background-clip: padding-box;
+  position: relative;
+}
+.shell .stat-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -1px;
+  height: 3px;
+  border-radius: 6px 6px 0 0;
+  background: var(--cv-grad);
+}
+
+/* Quick access tiles: lift on hover */
+.shell .quick-item {
+  border: 1px solid var(--cv-outline) !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f6f9ff 100%) !important;
+  box-shadow: 0 8px 18px -14px var(--cv-shadow-blue) !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.shell .quick-item:hover {
+  transform: translateY(-2px);
+  border-color: #93b8f0 !important;
+  box-shadow: 0 16px 28px -14px var(--cv-shadow-blue) !important;
+}
+
+/* Sidebar and topbar float above the content */
+.shell .sidebar {
+  box-shadow: 10px 0 28px -20px rgba(21, 42, 72, 0.25) !important;
+  border-right: 1px solid var(--cv-outline) !important;
+}
+.shell .topbar {
+  border-bottom: 1px solid var(--cv-outline) !important;
+  box-shadow: 0 10px 22px -18px var(--cv-shadow-blue) !important;
+}
+.shell .sidebar .nav-group {
+  border-bottom: 1px solid #dbe6f7 !important;
+}
+
+/* Headline rule and primary buttons carry the blue */
+.page-heading,
+.dashboard-heading {
+  border-bottom: 2px solid #dbe6f7 !important;
+}
+.shell button:not(.secondary):not(.text-button):not(.icon-button):not(.toast-close):not(.toast-link):not(.nav-toggle):not(.avatar):not(.nav):not(.quick-item):not(.sidebar-toggle):not(.menu-toggle):not(.stat-card):not(.link-card):not(.service-card):not(.course):not(.search-results):not(.link-button),
+.shell .button:not(.secondary) {
+  box-shadow: 0 12px 24px -12px rgba(37, 99, 235, 0.7) !important;
+}
+
+/* ---- Login hero: ink text on the light panel ---- */
+.login .intro .login-story h1,
+.login .login-story h1 {
+  color: var(--cv-ink) !important;
+  -webkit-text-fill-color: var(--cv-ink) !important;
+}
+.login .intro .login-story p,
+.login .login-story p,
+.login .intro .login-bottom {
+  color: var(--cv-muted) !important;
+}
+.login .intro .brand > div {
+  color: var(--cv-ink) !important;
+}
+.login .intro .brand small {
+  color: var(--cv-muted) !important;
+}
+
+/* =====================================================================
+   Modern pass: one radius, a crisp sidebar, a blue-to-cyan accent.
+   ===================================================================== */
+:root {
+  --cv-radius: 8px;
+  --cv-accent-a: #2563eb;
+  --cv-accent-b: #0ea5e9;
+  --cv-grad: linear-gradient(120deg, var(--cv-accent-a) 0%, var(--cv-accent-b) 100%);
+}
+.shell .workspace .panel,
+.shell .workspace .connections-card,
+.shell .workspace .quick-panel,
+.shell .workspace .ai-card,
+.shell .stat-card,
+.shell .quick-item {
+  border-radius: var(--cv-radius) !important;
+}
+.shell button:not(.secondary):not(.text-button):not(.icon-button):not(.toast-close):not(.toast-link):not(.nav-toggle):not(.avatar):not(.nav):not(.quick-item):not(.sidebar-toggle):not(.menu-toggle):not(.stat-card):not(.link-card):not(.service-card):not(.course):not(.search-results):not(.link-button),
+.shell .button:not(.secondary) {
+  border-radius: var(--cv-radius) !important;
+}
+
+/* Sidebar groups: small tracked labels, no grey boxes */
+.shell .sidebar .nav-group,
+.shell .sidebar .nav-label.nav-toggle {
+  background: #ffffff !important;
+}
+.shell .sidebar .nav-label.nav-toggle {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.09em !important;
+  text-transform: uppercase !important;
+  color: #5d6b82 !important;
+  padding: 18px 20px 10px !important;
+}
+.shell .sidebar .nav-label.nav-toggle:hover {
+  color: var(--cv-accent-a) !important;
+}
+.shell .sidebar .nav-group .nav {
+  font-size: 14.5px;
+}
+.shell .sidebar .nav.active {
+  background: linear-gradient(90deg, rgba(37, 99, 235, 0.10), rgba(14, 165, 233, 0.03)) !important;
+  color: var(--cv-accent-a) !important;
+  box-shadow: inset 3px 0 0 var(--cv-accent-a) !important;
+}
+.shell .sidebar .brand > div > small {
+  white-space: nowrap;
+}
+
+/* =====================================================================
+   Space and outlines: the sidebar toggle sits at the left edge without a
+   box, the brand uses the freed width, and buttons drop their outlines
+   in favour of soft fills.
+   ===================================================================== */
+.shell .sidebar-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 14px 14px 10px !important;
+  min-height: 0;
+}
+.shell .sidebar-toggle {
+  flex: 0 0 auto;
+  width: 30px !important;
+  height: 30px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #5d6b82 !important;
+}
+.shell .sidebar-toggle:hover {
+  background: #eef4ff !important;
+  color: var(--cv-accent-a) !important;
+}
+.shell .sidebar-head .brand {
+  gap: 8px;
+}
+.shell .sidebar-head .brand-symbol {
+  width: 34px !important;
+  height: 34px !important;
+}
+.shell .sidebar-head .brand-symbol svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* No outlines on icon buttons: soft fills only */
+.shell .icon-button,
+.shell .topbar .icon-button {
+  border: 0 !important;
+  box-shadow: none !important;
+  background: #f1f5fb !important;
+  border-radius: 8px !important;
+}
+.shell .icon-button:hover {
+  background: #e4edff !important;
+}
+
+/* Secondary buttons: soft fill, no outline */
+.shell button.secondary,
+.shell .button.secondary {
+  border: 0 !important;
+  background: #eef4ff !important;
+  color: var(--cv-accent-a) !important;
+  box-shadow: none !important;
+}
+.shell button.secondary:hover,
+.shell .button.secondary:hover {
+  background: #dfeaff !important;
+}
+
+/* =====================================================================
+   Palette and depth: mostly blue, with a touch of violet in the accent.
+   Background tints and layered shadows give the page real depth.
+   ===================================================================== */
+:root {
+  --cv-accent-a: #2563eb;
+  --cv-accent-b: #6d5dfc;
+  --cv-grad: linear-gradient(120deg, #2563eb 0%, #6d5dfc 100%);
+  --cv-shadow-deep: rgba(55, 48, 163, 0.22);
+}
+
+/* Page: a base gradient with soft blue and violet light */
+.shell .main-column {
+  background:
+    radial-gradient(760px 420px at 0% 0%, rgba(59, 130, 246, 0.14), transparent 65%),
+    radial-gradient(640px 380px at 100% 0%, rgba(109, 93, 252, 0.12), transparent 62%),
+    radial-gradient(700px 420px at 100% 100%, rgba(37, 99, 235, 0.08), transparent 60%),
+    linear-gradient(180deg, #f5f8ff 0%, #eef3fd 100%) !important;
+}
+
+/* Sidebar: a quiet vertical gradient and a deeper edge shadow */
+.shell .sidebar {
+  background: linear-gradient(180deg, #ffffff 0%, #f7f9ff 100%) !important;
+  box-shadow: 14px 0 36px -22px var(--cv-shadow-deep) !important;
+}
+
+/* Sections: white surfaces lifted off the tinted page */
+.shell .workspace .panel,
+.shell .workspace .connections-card,
+.shell .workspace .quick-panel,
+.shell .workspace .ai-card {
+  background: linear-gradient(180deg, #ffffff 0%, #fdfdff 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 2px rgba(30, 27, 75, 0.05),
+    0 22px 40px -24px var(--cv-shadow-deep) !important;
+}
+
+/* Stat tiles: a blue-to-violet wash */
+.shell .stat-card {
+  background: linear-gradient(160deg, #ffffff 0%, #eef2ff 100%) !important;
+  box-shadow: 0 14px 28px -18px var(--cv-shadow-deep) !important;
+}
+
+/* Quick tiles and primary buttons follow the new accent */
+.shell .quick-item {
+  background: linear-gradient(180deg, #ffffff 0%, #f5f7ff 100%) !important;
+  box-shadow: 0 12px 24px -16px var(--cv-shadow-deep) !important;
+}
+.shell .quick-item:hover {
+  box-shadow: 0 20px 32px -16px var(--cv-shadow-deep) !important;
+}
+.shell button:not(.secondary):not(.text-button):not(.icon-button):not(.toast-close):not(.toast-link):not(.nav-toggle):not(.avatar):not(.nav):not(.quick-item):not(.sidebar-toggle):not(.menu-toggle):not(.stat-card):not(.link-card):not(.service-card):not(.course):not(.search-results):not(.link-button),
+.shell .button:not(.secondary) {
+  background: var(--cv-grad) !important;
+  box-shadow: 0 14px 26px -14px rgba(79, 70, 229, 0.7) !important;
+}
+.shell .sidebar .nav.active {
+  background: linear-gradient(90deg, rgba(37, 99, 235, 0.10), rgba(109, 93, 252, 0.04)) !important;
+}
+
+/* =====================================================================
+   Topbar controls: one size, one radius, soft fills, no outlines.
+   Search, language, help, theme and avatar read as one set.
+   ===================================================================== */
+.shell .topbar {
+  gap: 10px;
+}
+.shell .topbar .global-search {
+  height: 40px;
+  padding: 0 14px;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: #eef3fb !important;
+  box-shadow: none !important;
+}
+.shell .topbar .global-search > svg {
+  color: #6b7a94;
+  flex: 0 0 auto;
+}
+.shell .topbar .global-search input {
+  height: 100%;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0;
+  font-size: 14px;
+}
+.shell .topbar .language-select {
+  height: 40px;
+  padding: 0 34px 0 14px;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: #eef3fb !important;
+  color: var(--cv-ink);
+  font-weight: 700;
+  font-size: 13.5px;
+  box-shadow: none !important;
+}
+.shell .topbar .icon-button,
+.shell .topbar .help-button {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: #eef3fb !important;
+  color: #3b4a66 !important;
+  box-shadow: none !important;
+}
+.shell .topbar .icon-button:hover,
+.shell .topbar .help-button:hover {
+  background: #dfe9ff !important;
+  color: var(--cv-accent-a) !important;
+}
+.shell .topbar .top-avatar {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--cv-grad);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 15px;
+  display: inline-grid;
+  place-items: center;
+  box-shadow: 0 10px 18px -12px rgba(79, 70, 229, 0.8);
+}
+
+/* =====================================================================
+   Detail pass: card-like buttons are surfaces, not primary buttons.
+   The general primary-button rule must not paint stat tiles or links.
+   ===================================================================== */
+.shell .stat-card,
+.shell .link-card,
+.shell .service-card,
+.shell .course,
+.shell .search-results button {
+  background: linear-gradient(180deg, #ffffff 0%, #f7f9ff 100%) !important;
+  color: var(--cv-ink) !important;
+  border: 1px solid #dfe6f5 !important;
+  box-shadow: 0 14px 28px -20px var(--cv-shadow-deep) !important;
+  border-radius: var(--cv-radius) !important;
+}
+.shell .stat-card {
+  border-top: 3px solid transparent !important;
+  position: relative;
+  text-align: left;
+  padding: 18px 20px 16px !important;
+}
+.shell .stat-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -1px;
+  height: 3px;
+  border-radius: var(--cv-radius) var(--cv-radius) 0 0;
+  background: var(--cv-grad);
+}
+.shell .stat-card .stat-top span:first-child {
+  color: var(--cv-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.shell .stat-card .stat-icon {
+  background: #eef3ff !important;
+  color: var(--cv-accent-a) !important;
+  border-radius: 8px !important;
+}
+.shell .stat-card strong {
+  font-family: var(--font-display);
+  font-size: 34px;
+  line-height: 1.1;
+  background: var(--cv-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+.shell .stat-card small {
+  color: var(--cv-muted);
+  font-size: 12.5px;
+}
+
+/* Campus banner: the same light surface as the other sections */
+.shell .banner,
+.shell .campus-banner,
+.shell .workspace .hero-card {
+  background: linear-gradient(135deg, #ffffff 0%, #eef4ff 100%) !important;
+  border: 1px solid #dfe6f5 !important;
+  border-radius: var(--cv-radius) !important;
+  box-shadow: 0 18px 34px -24px var(--cv-shadow-deep) !important;
+  color: var(--cv-ink) !important;
+}
+
+/* Higher specificity so the surfaces above beat the primary-button rule */
+.shell .stats > .stat-card.stat-card,
+.shell .stats > button.stat-card.stat-card {
+  background: linear-gradient(180deg, #ffffff 0%, #f7f9ff 100%) !important;
+  color: var(--cv-ink) !important;
+  border: 1px solid #dfe6f5 !important;
+  border-top: 3px solid transparent !important;
+  box-shadow: 0 14px 28px -20px var(--cv-shadow-deep) !important;
+}
+.shell .stats > .stat-card.stat-card strong {
+  background: var(--cv-grad) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  color: transparent !important;
+}
+.shell .welcome-banner.welcome-banner {
+  background: linear-gradient(135deg, #ffffff 0%, #eef4ff 100%) !important;
+  border: 1px solid #dfe6f5 !important;
+  border-radius: var(--cv-radius) !important;
+  box-shadow: 0 18px 34px -24px var(--cv-shadow-deep) !important;
+  color: var(--cv-ink) !important;
+}
+.shell .welcome-banner h1,
+.shell .welcome-banner h2 {
+  color: var(--cv-ink) !important;
+  -webkit-text-fill-color: var(--cv-ink) !important;
+  background: none !important;
+}
+.shell .welcome-banner p {
+  color: var(--cv-muted) !important;
+}
+
+/* =====================================================================
+   Responsiveness: buttons answer at once and never move under the cursor.
+   Only colour, background and shadow transition, and only briefly.
+   ===================================================================== */
+.shell button,
+.shell a,
+.shell .nav,
+.shell .quick-item,
+.shell .stat-card,
+.shell .password-toggle,
+button,
+.password-toggle {
+  touch-action: manipulation;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease !important;
+}
+button:hover,
+button:active,
+button:focus,
+button:focus-visible,
+.shell .quick-item:hover,
+.shell .quick-item:active,
+.shell .stat-card:hover,
+.shell .stat-card:active {
+  transform: none !important;
+}
+/* The eye toggle is centred with translateY(-50%); keep that exact position */
+.password-toggle,
+.password-toggle:hover,
+.password-toggle:focus-visible,
+.password-toggle:active {
+  transform: translateY(-50%) !important;
+  transition: background-color 0.12s ease, color 0.12s ease !important;
+}
+
+/* =====================================================================
+   Final tone pass (senior review):
+   - Page: a calm cool-grey base, not white, not saturated.
+   - Stat tiles: a soft tinted surface with dark ink text; the figure keeps
+     the blue-violet accent.
+   - Login hero: the subtitle is readable on the light panel.
+   ===================================================================== */
+.shell .main-column {
+  background:
+    radial-gradient(640px 360px at 100% 0%, rgba(109, 93, 252, 0.06), transparent 70%),
+    linear-gradient(180deg, #eef2f8 0%, #e9eef7 100%) !important;
+}
+.shell .sidebar {
+  background: linear-gradient(180deg, #f7f9fd 0%, #f1f5fb 100%) !important;
+}
+.shell .stats > .stat-card.stat-card,
+.shell .stats > button.stat-card.stat-card {
+  background: linear-gradient(160deg, #e6edfa 0%, #e2e8f8 100%) !important;
+  border: 1px solid #cdd8ee !important;
+  border-top: 3px solid transparent !important;
+  color: var(--cv-ink) !important;
+  box-shadow: 0 12px 24px -18px rgba(37, 52, 120, 0.35) !important;
+}
+.shell .stats > .stat-card.stat-card .stat-top span:first-child {
+  color: #4a5a73 !important;
+  font-weight: 600;
+}
+.shell .stats > .stat-card.stat-card .stat-icon {
+  background: #ffffff !important;
+  color: var(--cv-accent-a) !important;
+  box-shadow: 0 1px 2px rgba(21, 42, 72, 0.08);
+}
+.shell .stats > .stat-card.stat-card small {
+  color: #4a5a73 !important;
+}
+.shell .stats > .stat-card.stat-card strong {
+  background: var(--cv-grad) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  color: transparent !important;
+}
+.login .intro .login-story p,
+.login .login-story p {
+  color: #4a5a73 !important;
+  opacity: 1 !important;
+}
+
+/* =====================================================================
+   Login hero: partner logos sit left under the brand; the panel carries
+   a visible blue-violet gradient instead of reading as white.
+   ===================================================================== */
+.login .intro {
+  background:
+    radial-gradient(620px 420px at 0% 100%, rgba(37, 99, 235, 0.22), transparent 70%),
+    radial-gradient(560px 380px at 100% 0%, rgba(109, 93, 252, 0.20), transparent 70%),
+    linear-gradient(160deg, #dbe7fb 0%, #e4ebfa 50%, #e9e6fb 100%) !important;
+}
+.login .intro .brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  align-self: flex-start;
+  text-align: left;
+}
+.login .intro .brand .partner-logos {
+  flex-basis: 100%;
+  justify-content: flex-start;
+  align-items: center;
+  margin: 22px 0 0 0 !important;
+  padding: 0;
+  gap: 18px;
+}
+.login .intro .brand .partner-logos img {
+  height: 40px;
+  width: auto;
+  background: #ffffff;
+  border-radius: 8px;
+  padding: 6px 10px;
+  box-shadow: 0 8px 18px -12px rgba(37, 52, 120, 0.4);
+}
+.login .login-story h1 {
+  color: var(--cv-ink) !important;
+}
+.login .login-story p,
+.login .intro .login-bottom {
+  color: #3d4d68 !important;
+}
+
+/* Login hero text: fully opaque, readable on the tinted panel */
+.login .intro .login-story,
+.login .login-story {
+  opacity: 1 !important;
+  animation: none !important;
+}
+.login .intro .login-story p {
+  color: #3d4d68 !important;
+  opacity: 1 !important;
+  font-size: 17px;
+}
+/* Sign-in button uses the same accent gradient as the rest of the app */
+.login .signin button[type="submit"],
+.login .signin .button {
+  background: var(--cv-grad) !important;
+  box-shadow: 0 14px 26px -14px rgba(79, 70, 229, 0.7) !important;
+}
+
+/* Language select everywhere (login and topbar): one filled control */
+.language-select {
+  height: 42px;
+  padding: 0 36px 0 14px !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background-color: #e9effa !important;
+  color: var(--cv-ink) !important;
+  font-weight: 700;
+  font-size: 13.5px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 6px 14px -12px rgba(37, 52, 120, 0.5) !important;
+  cursor: pointer;
+}
+.language-select:hover,
+.language-select:focus-visible {
+  background-color: #dde8fb !important;
+  outline: none;
+}
+
+/* Login: story text colour (the fill colour overrides `color`) and sign-in button */
+.login .login-story p,
+.login .intro .login-story p {
+  -webkit-text-fill-color: #3d4d68 !important;
+  color: #3d4d68 !important;
+  background: none !important;
+}
+.login .signin form > button {
+  background: var(--cv-grad) !important;
+  color: #ffffff !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  box-shadow: 0 14px 26px -14px rgba(79, 70, 229, 0.7) !important;
+}
+.login .signin form > button:disabled {
+  opacity: 0.7;
+}
+
+/* Only the submit button is the gradient; the forgot-password control stays a text link */
+.login .signin form > button:last-of-type {
+  background: var(--cv-grad) !important;
+  color: #ffffff !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  box-shadow: 0 14px 26px -14px rgba(79, 70, 229, 0.7) !important;
+}
+.login .signin form > button:not(:last-of-type) {
+  background: none !important;
+  color: #2563eb !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+  font-weight: 600;
+}
+
+/* =====================================================================
+   Sign-in form edges: one clean focus ring, matching radii, no dimming.
+   ===================================================================== */
+.login .signin input,
+.login .signin select {
+  min-height: 46px;
+  border: 1px solid #d5deee !important;
+  border-radius: 10px !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+.login .signin input:focus,
+.login .signin input:focus-visible,
+.login .signin select:focus,
+.login .signin select:focus-visible {
+  outline: none !important;
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.15) !important;
+}
+.login .signin .password-field,
+.login .signin .password-field:focus-within {
+  outline: none !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  border-radius: 10px;
+}
+.login .signin .password-field input {
+  padding-right: 48px;
+}
+.login .signin form > button:last-of-type,
+.login .signin form > button:last-of-type:hover,
+.login .signin form > button:last-of-type:focus-visible {
+  background: var(--cv-grad) !important;
+  opacity: 1 !important;
+  outline: none !important;
+}
+.login .signin form > button:last-of-type:hover {
+  filter: brightness(1.06);
+}
+.login .signin form > button:last-of-type:disabled {
+  opacity: 0.8 !important;
+  filter: none;
+  cursor: progress;
+}
