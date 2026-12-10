@@ -26,6 +26,7 @@ import {
   onedriveConfig,
   onedriveRouter,
 } from "./onedrive.js";
+import { m365CallbackRouter, m365Router } from "./microsoft365.js";
 import { extractionRouter } from "./extraction.js";
 import { fieldMappingRouter } from "./field-mapping.js";
 import { createAIClient } from "./ai-client.js";
@@ -59,6 +60,7 @@ export async function createApp(
     ...onedrive,
   });
   app.locals.onedrive = onedriveCfg;
+  const m365Cfg = onedriveConfig(process.env, { redirectUri: `${origin}/api/m365-callback` });
   const dummyHash = await hashPassword(newToken());
   const cookieOptions = {
     httpOnly: true,
@@ -94,6 +96,7 @@ export async function createApp(
   app.use(express.json({ limit: "1mb" }));
   app.use("/api/browser-import", browserCaptureRouter(pool));
   app.use("/api/onedrive-callback", onedriveCallbackRouter(pool, onedriveCfg));
+  app.use("/api/m365-callback", m365CallbackRouter(pool, m365Cfg));
   app.use("/api", (req, res, next) => {
     res.set("Cache-Control", "no-store");
     if (
@@ -253,6 +256,7 @@ export async function createApp(
   app.use("/api/faculty", facultyRouter(pool, { fetcher: scholarlyFetch }));
   app.use("/api/portal/teaching", teachingRouter(pool));
   app.use("/api/onedrive", onedriveRouter(pool, onedriveCfg));
+  app.use("/api/m365", m365Router(pool, m365Cfg));
   app.use(
     "/api/profile-files",
     profileFilesRouter(pool, { fetcher: scholarlyFetch }),

@@ -160,6 +160,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                 setNotice={setNotice}
               />
               <form
+                className="profile-form"
                 onSubmit={(e) => {
                   e.preventDefault();
                   run(async () => {

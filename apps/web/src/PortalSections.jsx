@@ -3,6 +3,7 @@ import { api } from "./api.js";
 import { Icon } from "./icons.jsx";
 import { Skeleton, useNoticeToast } from "./ui.jsx";
 import { useI18n } from "./i18n.jsx";
+import WeekCalendar from "./WeekCalendar.jsx";
 import {
   GradeEditor,
   TimetableEditor,
@@ -47,12 +48,14 @@ function monday() {
   return dateString(d);
 }
 export function Timetable({ user }) {
+  const { t } = useI18n();
   const teacher = user?.role === "teacher";
   const [from, setFrom] = useState(monday),
     [events, setEvents] = useState([]),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true),
-    [reload, setReload] = useState(0);
+    [reload, setReload] = useState(0),
+    [creating, setCreating] = useState(false);
   async function removeEvent(e) {
     if (!window.confirm(`Remove “${e.title}” from the timetable?`)) return;
     try {
@@ -87,7 +90,7 @@ export function Timetable({ user }) {
     };
   }, [from, reload]);
   return (
-    <>
+    <div className="timetable-page">
       <PageHeading
         title="Timetable"
         eyebrow="ACADEMICS"
@@ -97,124 +100,37 @@ export function Timetable({ user }) {
             : "Your weekly teaching and learning schedule."
         }
       />
-      {teacher && (
-        <TimetableEditor
-          defaultDate={from}
-          onCreated={(e) => {
-            const day = dateString(e.starts_at);
-            const weekStart = dateString(
-              Date.parse(day) - ((new Date(day).getUTCDay() + 6) % 7) * 86400000,
-            );
-            if (weekStart === from) setReload((n) => n + 1);
-            else setFrom(weekStart);
-          }}
-        />
-      )}
-      <div className="panel calendar-panel">
-        <div className="section-heading">
-          <h2>
-            {days[0].toLocaleDateString("en-GB", {
-              day: "numeric",
-              month: "long",
-            })}{" "}
-            –{" "}
-            {days[6].toLocaleDateString("en-GB", {
-              day: "numeric",
-              month: "long",
-              year: "numeric",
-            })}
-          </h2>
-          <div className="button-group">
-            <button
-              className="secondary"
-              aria-label="Previous week"
-              onClick={() =>
-                setFrom(dateString(Date.parse(from) - 7 * 86400000))
-              }
-            >
-              ←
-            </button>
-            <button className="secondary" onClick={() => setFrom(monday())}>
-              This week
-            </button>
-            <button
-              className="secondary"
-              aria-label="Next week"
-              onClick={() =>
-                setFrom(dateString(Date.parse(from) + 7 * 86400000))
-              }
-            >
-              →
-            </button>
-          </div>
-        </div>
-        <div className="week-strip">
-          {days.map((d) => (
-            <div
-              key={d.toISOString()}
-              className={
-                dateString(d) === dateString(new Date()) ? "today" : ""
-              }
-            >
-              <small>
-                {d.toLocaleDateString("en-GB", {
-                  weekday: "short",
-                  timeZone: "UTC",
-                })}
-              </small>
-              <strong>{d.getUTCDate()}</strong>
+      <WeekCalendar
+        from={from}
+        events={events}
+        loading={loading}
+        error={error}
+        teacher={teacher}
+        onNavigate={setFrom}
+        onRemove={removeEvent}
+        onNew={teacher ? () => setCreating(true) : undefined}
+      />
+      {creating && (
+        <div className="cal-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setCreating(false); }}>
+          <div className="cal-modal" role="dialog" aria-modal="true" aria-label={t("New class")}>
+            <div className="cal-modal-head">
+              <strong>{t("New class")}</strong>
+              <button type="button" className="text-button cal-btn" aria-label={t("Close")} onClick={() => setCreating(false)}>×</button>
             </div>
-          ))}
-        </div>
-        {error ? (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        ) : loading ? (
-          <Skeleton lines={4} label="Loading schedule" />
-        ) : events.length ? (
-          <div className="event-list">
-            {events.map((e) => (
-              <article key={e.id}>
-                <div className="event-time">
-                  {new Date(e.starts_at).toLocaleString("en-GB", {
-                    weekday: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </div>
-                <div>
-                  <h3>{e.title}</h3>
-                  <p>
-                    {e.code} · {e.session_type} ·{" "}
-                    {e.room || "Room not assigned"}
-                  </p>
-                </div>
-                {e.editable && (
-                  <button
-                    type="button"
-                    className="text-button event-remove"
-                    onClick={() => removeEvent(e)}
-                  >
-                    Remove
-                  </button>
-                )}
-              </article>
-            ))}
+            <TimetableEditor
+              defaultDate={from}
+              onCreated={(e) => {
+                setCreating(false);
+                const day = dateString(e.starts_at);
+                const weekStart = dateString(Date.parse(day) - ((new Date(day).getUTCDay() + 6) % 7) * 86400000);
+                if (weekStart === from) setReload((n) => n + 1);
+                else setFrom(weekStart);
+              }}
+            />
           </div>
-        ) : (
-          <EmptyState
-            icon="calendar"
-            title="No timetable entries for this week"
-            description={
-              teacher
-                ? "Use “Add a class” above to schedule one for this week."
-                : "Your teachers have not scheduled classes for these dates yet."
-            }
-          />
-        )}
-      </div>
-    </>
+        </div>
+      )}
+    </div>
   );
 }
 export function AcademicRecords({ user }) {
@@ -657,7 +573,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
   const [grounded, setGrounded] = useState(false);
   const [cloudConsent, setCloudConsent] = useState(false);
   const [savedCloudConsent, setSavedCloudConsent] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(teacher);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [messages, setMessages] = useState([]);
   const [busy, setBusy] = useState(false);

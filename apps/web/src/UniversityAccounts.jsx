@@ -3,6 +3,7 @@ import { api } from "./api.js";
 import BrowserImports, { DraftsToConfirm } from "./BrowserImports.jsx";
 import FieldMapping from "./FieldMapping.jsx";
 import OneDriveSync from "./OneDriveSync.jsx";
+import M365Connect from "./M365Connect.jsx";
 import ImportHistory from "./ImportHistory.jsx";
 import { useI18n } from "./i18n.jsx";
 
@@ -118,6 +119,7 @@ export default function UniversityAccounts() {
       })}</div>
       </section>
       <OneDriveSync onSynced={() => setImports((n) => n + 1)} />
+      <M365Connect />
       <BrowserImports key={imports} onDraftsChanged={() => setDraftsRefresh((n) => n + 1)} />
       <DraftsToConfirm key={draftsRefresh} />
       <FieldMapping />
