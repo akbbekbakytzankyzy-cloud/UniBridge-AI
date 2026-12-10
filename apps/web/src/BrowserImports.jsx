@@ -182,8 +182,10 @@ export default function BrowserImports({ onDraftsChanged }) {
   const [customLabel, setCustomLabel] = useState("");
   const [desktop] = useState(() => Boolean(window.__TAURI_INTERNALS__));
   const [pageUrl, setPageUrl] = useState("");
-  const [pasteUrl, setPasteUrl] = useState(SOURCES[0].url);
+  const [pasteSource, setPasteSource] = useState("du");
+  const [pasteUrl, setPasteUrl] = useState("");
   const [pasteText, setPasteText] = useState("");
+  const [pasteNotice, setPasteNotice] = useState("");
   const [notice, setNotice] = useState("");
   const load = async () => setItems((await api("/browser-imports")).imports);
   const loadSources = async () => setCustomSources((await api("/source-links")).sources);
@@ -206,6 +208,20 @@ export default function BrowserImports({ onDraftsChanged }) {
     await run(async () => {
       const { code } = await api("/browser-imports/code", { sourceUrl: url });
       await invoke("open_university_browser", { url, code });
+    });
+  }
+  function savePaste(e) {
+    e.preventDefault();
+    setPasteNotice("");
+    run(async () => {
+      await api("/browser-imports/paste", {
+        source: pasteSource,
+        sourceUrl: pasteSource === "other" ? pasteUrl.trim() : undefined,
+        content: pasteText.trim(),
+      });
+      setPasteText("");
+      setPasteNotice(t("Saved for review. Accept it below, then confirm the records you want."));
+      await load();
     });
   }
   function addSource(e) {
@@ -303,6 +319,30 @@ export default function BrowserImports({ onDraftsChanged }) {
         <button type="submit" disabled={busy}>{t("Open page")}</button></div>
         <small className="muted">{t("Use one of the listed services or a website you attached above. Do not paste a sign-in link or password.")}</small>
       </form>}
+      <section className="panel link-attachment-specific paste-import">
+        <h3>{t("Paste text from a page")}</h3>
+        <p className="muted">{t("Open the official page yourself, select its text (Ctrl+A, then Ctrl+C) and paste it here. Nothing is saved to your records until you accept and confirm it.")}</p>
+        <form onSubmit={savePaste}>
+          <label>{t("Source")}
+            <select value={pasteSource} onChange={(e) => setPasteSource(e.target.value)}>
+              <option value="du">Digital University</option>
+              <option value="lms">AITU LMS</option>
+              <option value="mydu">MyDU</option>
+              <option value="other">{t("Other attached website")}</option>
+            </select>
+          </label>
+          {pasteSource === "other" && (
+            <label>{t("Website address")}
+              <input value={pasteUrl} onChange={(e) => setPasteUrl(e.target.value)} placeholder="https://example.org/profile" maxLength={2000} />
+            </label>
+          )}
+          <label>{t("Page text")}
+            <textarea rows={6} value={pasteText} onChange={(e) => setPasteText(e.target.value)} maxLength={300000} />
+          </label>
+          <button disabled={busy || pasteText.trim().length < 20 || (pasteSource === "other" && !pasteUrl.trim())}>{t("Save for review")}</button>
+        </form>
+        {pasteNotice && <p role="status" className="hint">{pasteNotice}</p>}
+      </section>
       <div className="link-attachment-section-head link-attachment-imported-head"><h3>{t("Saved page snapshots")}</h3><button type="button" className="secondary" disabled={busy} onClick={() => run(load)}>{t("Refresh imports")}</button></div>
       {error && (
         <p role="alert" className="error">

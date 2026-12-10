@@ -134,7 +134,8 @@ export function aiRouter({
   cloudModel = roles.assistant.cloud,
   localEnabled = true,
   baseUrl = process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434",
-  timeoutMs = 120000,
+  // A slow CPU-only server needs longer for a full CV. UB_AI_TIMEOUT_MS overrides the local limit.
+  timeoutMs = Number(process.env.UB_AI_TIMEOUT_MS) || 120000,
   cloudTimeoutMs = 60000,
   pool,
   aiClient = null,

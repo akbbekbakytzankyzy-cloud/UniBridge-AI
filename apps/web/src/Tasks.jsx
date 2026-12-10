@@ -36,6 +36,12 @@ export const ACCESS_LABELS = {
 // The task list needs exactly these three grants.
 const TASK_SCOPES = ["mail_metadata", "mail_content", "ai_assistant"];
 
+// One date format everywhere: 03.12.2026 (day.month.year), whatever the UI language.
+const fmtDate = (value) => {
+  const [y, m, d] = String(value || "").slice(0, 10).split("-");
+  return y && m && d ? `${d}.${m}.${y}` : String(value || "");
+};
+
 const todayIso = () => {
   const d = new Date();
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -133,6 +139,12 @@ export function DataAccessPage() {
 
 export function DataAccessDialog({ open, onClose, onChanged }) {
   const { t } = useI18n();
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
   if (!open) return null;
   // Render into <body>: a transformed card above would trap this fixed overlay.
   return createPortal(
@@ -188,7 +200,8 @@ function TaskFlow({ date, count, onDone, onClose }) {
       const missingNow = TASK_SCOPES.filter((s) => !granted.has(s));
       setMissing(missingNow);
       if (missingNow.length) {
-        setChoices(Object.fromEntries(TASK_SCOPES.map((s) => [s, true])));
+        // Boxes show what is really granted: already-allowed ones are ticked, the rest are not.
+        setChoices(Object.fromEntries(TASK_SCOPES.map((s) => [s, granted.has(s)])));
         setStep("permission");
       } else {
         await generate();
@@ -558,8 +571,8 @@ export function TaskListsPage({ listId, navigate }) {
           </div>
           {(lists || []).map((l) => (
             <button key={l.id} type="button" className={"task-index-item" + (current?.id === l.id ? " is-on" : "")} onClick={() => navigate("Task lists", l.id)}>
-              <strong>{new Date(`${l.list_date.slice(0, 10)}T12:00:00`).toLocaleDateString(locale)}</strong>
-              <small>{l.task_count} {t("tasks")} · {t(l.status)}</small>
+              <strong>{fmtDate(l.list_date)}</strong>
+              <small>{l.task_count === 0 ? t("empty draft") : `${l.task_count} ${t(l.task_count === 1 ? "task" : "tasks")} · ${t(l.status)}`}</small>
             </button>
           ))}
         </aside>
@@ -574,7 +587,7 @@ export function TaskListsPage({ listId, navigate }) {
                     <option value="table">{t("Table with deadlines")}</option>
                   </select>
                 </label>
-                <small className="muted">{t("Date")} {new Date(`${current.list_date.slice(0, 10)}T12:00:00`).toLocaleDateString(locale)} · {t(current.status === "saved" ? "saved" : "draft")} · {t("made by")} {t(current.created_by === "ai" ? "AI assistant" : current.created_by === "rules" ? "rules from emails" : "you")}</small>
+                <small className="muted">{t("Date")} {fmtDate(current.list_date)} · {t(current.status === "saved" ? "saved" : "draft")} · {t("made by")} {t(current.created_by === "ai" ? "AI assistant" : current.created_by === "rules" ? "rules from emails" : "you")}</small>
               </div>
               {message && <p className={rowErrors && Object.keys(rowErrors).length ? "error" : "hint"} role="status">{message}</p>}
               <div className={"task-rows " + template}>

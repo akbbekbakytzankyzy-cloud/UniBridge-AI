@@ -87,7 +87,11 @@ function AutofillDialog({ profile, onClose, onApplied }) {
           : t(r.note || "No suggestions found in the chosen sources."),
       );
     } catch (e) {
-      setError(e.message);
+      setError(
+        e.status === 503
+          ? t("The AI model did not answer. Ask the administrator to check Ollama or OpenRouter on the server.")
+          : e.message,
+      );
     } finally {
       setBusy(false);
     }
@@ -168,6 +172,20 @@ function AutofillDialog({ profile, onClose, onApplied }) {
               setConsent(documentConsent);
               await findValues(keys, documentConsent);
             }} />
+            <label>
+              {t("Academic profile text")}
+              <textarea rows={6} maxLength={12000} value={sourceText} disabled={busy}
+                onChange={(e) => setSourceText(e.target.value)} />
+            </label>
+            <p className="muted">
+              {t("Paste text from your academic profile or CV here. No desktop app is needed. Include only information you want to use; do not paste passwords or private HR data.")}
+            </p>
+            <p className="muted scope-note">
+              {t("Autofill fills only empty profile fields: name, department, position, degree, ORCID and OpenAlex ID. Publications, projects and certificates are not created here; add them through Link attachment, Paste text from a page.")}
+            </p>
+            {!chosen.size && !sourceText.trim() && (
+              <p role="status">{t("Paste academic text above or accept an imported page in Link attachment to enable autofill.")}</p>
+            )}
             {cloudOffered && (
               <label className="inline-check">
                 <input

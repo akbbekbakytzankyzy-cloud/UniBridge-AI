@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Noto+Sans:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Montserrat:wght@600;700;800&family=Noto+Sans:wght@400;500;600;700;800&display=swap');
 :root {
   font-family: "Noto Sans", "Segoe UI", system-ui, sans-serif;
   color: #23334d;
@@ -6736,3 +6736,309 @@ a:focus-visible {
 .quick-item { min-width: 0; height: auto; white-space: normal; }
 .quick-item strong, .quick-item small { overflow-wrap: anywhere; white-space: normal; }
 @media (max-width: 600px) { .workspace { padding-bottom: 100px; } }
+/* ---- Fixes from testing: quick access tiles and phone layout ---- */
+.quick-grid {
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+}
+.quick-item {
+  min-width: 0;
+}
+.quick-item span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .assistant-fab {
+    right: 16px;
+    bottom: 16px;
+    padding: 12px;
+  }
+  .assistant-fab span {
+    display: none;
+  }
+  .savebar,
+  .task-actions {
+    margin-bottom: 76px;
+  }
+}
+
+/* ---- Visual refresh: stronger headings, colour and Title Case labels ---- */
+:root {
+  --brand-navy: #1e3a8a;
+  --brand-teal: #0f9f8f;
+  --brand-ink: #1f2a44;
+}
+h1, h2, h3, h4,
+.nav-label,
+.nav span,
+.button,
+button {
+  text-transform: capitalize;
+}
+h1, h2, h3, .panel-title, .brand div {
+  font-family: "Montserrat", "Noto Sans", "Segoe UI", system-ui, sans-serif;
+}
+h1 {
+  font-size: 2.1rem;
+  font-weight: 800;
+  color: var(--brand-navy);
+  letter-spacing: -0.01em;
+}
+h2 {
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--brand-navy);
+}
+h3 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--brand-teal);
+}
+body,
+p,
+label,
+td,
+li {
+  color: var(--brand-ink);
+}
+.panel {
+  border-top: 4px solid var(--brand-teal);
+}
+.brand div {
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+.brand-ai {
+  color: var(--brand-teal);
+}
+.partner-logos {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 4px;
+}
+.partner-logos img {
+  height: 34px;
+  width: auto;
+  max-width: 96px;
+  object-fit: contain;
+}
+.app-credit {
+  padding: 8px 14px 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+/* ---- Dashboard emphasis: larger greeting, campus headline, breadcrumb and stat figures ---- */
+.dashboard-heading h1 {
+  font-size: 3rem;
+  line-height: 1.1;
+}
+.welcome-banner h2 {
+  font-size: 2.2rem;
+  line-height: 1.15;
+}
+.breadcrumb {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--brand-navy);
+}
+.breadcrumb strong {
+  font-size: 15px;
+  color: var(--brand-teal);
+}
+.stat-card {
+  font-size: 15px;
+}
+.stat-card strong {
+  font-family: "Montserrat", "Noto Sans", system-ui, sans-serif;
+  font-size: 44px;
+  font-weight: 800;
+  color: var(--brand-navy);
+}
+.stat-card small {
+  font-size: 12px;
+}
+
+/* Assistant avatar */
+.assistant-avatar-img {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #e0ecff;
+  flex: 0 0 auto;
+}
+.assistant-avatar-lg {
+  width: 44px;
+  height: 44px;
+}
+.assistant-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Partner logos: small, centred row under the brand name in the sidebar */
+.brand:has(.partner-logos) {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.brand .partner-logos {
+  flex-basis: 100%;
+  justify-content: center;
+  gap: 16px;
+  padding: 4px 0 2px;
+  max-width: 100%;
+  overflow: hidden;
+  opacity: 0.85;
+}
+.brand .partner-logos img {
+  height: 26px;
+  max-width: 84px;
+}
+
+/* Vivid pass: brighter surfaces, coloured headings and section bars (faculty review) */
+:root {
+  --brand-navy: #1e3a8a;
+  --brand-blue: #2563eb;
+  --brand-teal: #0f9f8f;
+  --brand-violet: #7c3aed;
+  --brand-pink: #db2777;
+  --brand-amber: #f59e0b;
+  --muted: #5b6b82;
+}
+:root:not([data-theme="dark"]) {
+  color: #1e293b;
+  background: linear-gradient(180deg, #e8f0ff 0%, #f3f0ff 55%, #fff4ec 100%) fixed;
+}
+:root:not([data-theme="dark"]) .topbar {
+  background: linear-gradient(90deg, #1e3a8a 0%, #2563eb 55%, #0f9f8f 100%);
+  border-bottom: none;
+  box-shadow: 0 6px 18px -12px rgba(30, 58, 138, 0.6);
+}
+.topbar .breadcrumb,
+.topbar .breadcrumb strong,
+.topbar .breadcrumb span {
+  color: #ffffff;
+}
+h1 {
+  color: var(--brand-navy);
+}
+h2 {
+  color: #1d4ed8;
+}
+h3 {
+  color: #0f766e;
+}
+.panel {
+  position: relative;
+  background: #ffffff;
+  border: 1px solid #dbe4f5;
+  border-top: none;
+  box-shadow: 0 12px 26px -18px rgba(30, 58, 138, 0.35);
+}
+.panel::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 5px;
+  border-radius: 12px 12px 0 0;
+  background: linear-gradient(90deg, #2563eb, #0f9f8f 50%, #7c3aed);
+}
+.nav-label {
+  color: #0f766e;
+}
+.sidebar-footer .account-name strong {
+  color: var(--brand-navy);
+}
+.stat-card {
+  border-top: 5px solid var(--brand-blue);
+}
+.stat-card:nth-child(2) {
+  border-top-color: var(--brand-teal);
+}
+.stat-card:nth-child(3) {
+  border-top-color: var(--brand-violet);
+}
+.stat-card:nth-child(4) {
+  border-top-color: var(--brand-pink);
+}
+.stat-card strong {
+  background: linear-gradient(90deg, #1e3a8a, #7c3aed);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.button,
+button.primary,
+.primary {
+  background: linear-gradient(90deg, #2563eb, #0f9f8f);
+  color: #ffffff;
+  border: none;
+}
+
+/* Partner logos in the top bar (light header) */
+.topbar > .partner-logos {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 4px;
+  margin-right: 8px;
+  flex: 0 0 auto;
+  max-width: none;
+  overflow: visible;
+}
+.topbar > .partner-logos img {
+  height: 34px;
+  max-width: 120px;
+  width: auto;
+}
+:root:not([data-theme="dark"]) .topbar {
+  background: #ffffff;
+  box-shadow: inset 0 -4px 0 #2563eb;
+  border-bottom: none;
+}
+:root:not([data-theme="dark"]) .topbar .breadcrumb,
+:root:not([data-theme="dark"]) .topbar .breadcrumb strong,
+:root:not([data-theme="dark"]) .topbar .breadcrumb span {
+  color: #1e3a8a;
+}
+/* Dark theme keeps the logos readable on a white strip */
+:root[data-theme="dark"] .topbar > .partner-logos,
+:root:not([data-theme="light"])[data-theme="dark"] .topbar > .partner-logos {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 4px 10px;
+  height: 44px;
+}
+
+/* Phones: keep the top bar inside the screen width */
+@media (max-width: 720px) {
+  .topbar {
+    gap: 8px;
+    padding: 0 10px;
+    overflow: hidden;
+  }
+  .topbar .breadcrumb {
+    display: none;
+  }
+  .topbar > .partner-logos {
+    gap: 6px;
+    margin-right: 0;
+    padding: 0;
+  }
+  .topbar > .partner-logos img {
+    height: 22px;
+    max-width: 62px;
+  }
+  .topbar .language-select {
+    max-width: 62px;
+  }
+  .topbar .global-search {
+    display: none;
+  }
+}

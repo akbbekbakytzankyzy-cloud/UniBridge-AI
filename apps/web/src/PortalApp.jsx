@@ -43,7 +43,15 @@ const externalLinks = [
     description: "University news, information and resources.",
   },
 ];
-function Brand({ caption = "DIGITAL CAMPUS" }) {
+function PartnerLogos() {
+  return (
+    <div className="partner-logos" aria-label="Partner institutions">
+      <img src="/brand/university-logo.png" alt="Astana IT University" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+      <img src="/brand/mit-logo.png" alt="MIT" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+    </div>
+  );
+}
+function Brand({ caption = "DIGITAL CAMPUS", partners = true }) {
   return (
     <div className="brand">
       <span className="brand-symbol">
@@ -57,6 +65,7 @@ function Brand({ caption = "DIGITAL CAMPUS" }) {
         UniBridge<span className="brand-ai">AI</span>
         <small>{caption}</small>
       </div>
+      {partners && <PartnerLogos />}
     </div>
   );
 }
@@ -384,7 +393,7 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
         <div>
           <p className="eyebrow">{t("YOUR DIGITAL UNIVERSITY")}</p>
           <h1>
-            {t("Welcome back,")} {user.name.split(" ")[0]}
+            {t("Welcome back")}
             <span className="greeting-dot">.</span>
           </h1>
           <p>{t("Everything you need for your university day, in one place.")}</p>
@@ -788,7 +797,7 @@ export default function PortalApp() {
           >
             <Icon name="menu" />
           </button>
-          <Brand caption="DIGITAL CAMPUS · AITU" />
+          <Brand caption="DIGITAL CAMPUS · AITU" partners={false} />
         </div>
         <nav aria-label={t("Main navigation")}>
           {groups.map((g) => {
@@ -827,11 +836,11 @@ export default function PortalApp() {
             );
           })}
         </nav>
+        <div className="app-credit">Developed by Gulnara Abitova. Created within the AI and Data Science Course of MIT.</div>
         <div className="sidebar-footer">
           <div className="avatar">{user.name.slice(0, 1)}</div>
           <div className="account-name">
-            <strong>{user.name}</strong>
-            <small>{t(teacher ? "Faculty account" : "Student account")}</small>
+            <strong>{t(teacher ? "Faculty account" : "Student account")}</strong>
             {"__TAURI_INTERNALS__" in window && (
               <button
                 type="button"
@@ -915,6 +924,7 @@ export default function PortalApp() {
           >
             <Icon name="menu" />
           </button>
+          <PartnerLogos />
           <div className="breadcrumb">
             {t("Campus")} <span>/</span> <strong>{t(pageLabel(page))}</strong>
           </div>
@@ -1037,7 +1047,7 @@ export default function PortalApp() {
           aria-controls="assistant-panel"
           onClick={() => setAssistantOpen(true)}
         >
-          <Icon name="ai" size={20} />
+          <img className="assistant-avatar-img" src="/brand/assistant-avatar.png" alt="" width="28" height="28" />
           <span>{t("Assistant")}</span>
         </button>
       )}
