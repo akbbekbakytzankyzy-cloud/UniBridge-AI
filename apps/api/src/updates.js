@@ -93,7 +93,7 @@ export function updatesRouter({ pool, fetcher = fetch } = {}) {
   // Re-read the public ORCID record before adding. The browser sends only an
   // identifier, so a forged title or source cannot enter the owner's profile.
   router.post("/add", async (req, res) => {
-    const { put_code } = z.object({ put_code: z.number().int().positive() }).strict().parse(req.body);
+    const { put_code } = z.object({ put_code: z.coerce.number().int().positive() }).strict().parse(req.body);
     const { rows: consent } = await pool.query(
       "SELECT granted FROM data_access WHERE owner_id=$1 AND scope='orcid_updates'", [req.user.id],
     );
@@ -150,7 +150,7 @@ export function updatesRouter({ pool, fetcher = fetch } = {}) {
   });
 
   router.post("/dismiss", async (req, res) => {
-    const { put_code } = z.object({ put_code: z.number().int().positive() }).strict().parse(req.body);
+    const { put_code } = z.object({ put_code: z.coerce.number().int().positive() }).strict().parse(req.body);
     const { rows } = await pool.query(
       `UPDATE orcid_update_candidates c SET status='dismissed'
        FROM faculty_profiles p JOIN data_access a

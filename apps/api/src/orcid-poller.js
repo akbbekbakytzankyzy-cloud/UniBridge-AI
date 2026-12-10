@@ -128,7 +128,8 @@ export async function readOrcidCandidates(pool, ownerId, orcid) {
       [ownerId, orcid, MAX_CANDIDATES],
     ),
   ]);
-  return { state: state[0] || null, candidates };
+  // bigint columns arrive as strings; the web app sends put_code back as a number.
+  return { state: state[0] || null, candidates: candidates.map((c) => ({ ...c, put_code: Number(c.put_code) })) };
 }
 
 // Claims a bounded batch in the DB, avoiding duplicate checks across API
