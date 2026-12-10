@@ -55,7 +55,8 @@ export async function createApp(
   if (production) app.set("trust proxy", "loopback");
   const changeListeners = new Map();
   const onedriveCfg = onedriveConfig(process.env, {
-    redirectUri: `${origin}/api/onedrive-callback`,
+    // MS_REDIRECT_URI, when set, must match the redirect URI registered in Entra.
+    redirectUri: process.env.MS_REDIRECT_URI || `${origin}/api/onedrive-callback`,
     ...onedrive,
   });
   app.locals.onedrive = onedriveCfg;
