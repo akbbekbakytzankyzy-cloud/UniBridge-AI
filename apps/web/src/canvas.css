@@ -1950,7 +1950,7 @@ button:focus-visible,
 .nt-more:hover { background: #eef2f8; color: var(--cv-ink); }
 
 .nt-menu { position: absolute; right: 4px; top: 34px; z-index: 20; display: grid; min-width: 200px; padding: 6px; background: #fff; border: 1px solid var(--cv-line); border-radius: 8px; box-shadow: 0 10px 30px rgba(21, 42, 72, .14); }
-.nt-menu .text-button { text-align: left; padding: 6px 8px; border-radius: 4px; color: var(--cv-text); background: none; border: 0; font-size: 14px; }
+.nt-menu .text-button { text-align: left; padding: 6px 8px; border-radius: 4px; color: var(--cv-text); background: none; border: 0; font-size: 14px; text-decoration: none; }
 .nt-menu .text-button:hover { background: #f1f5fb; }
 .nt-menu .text-button.is-current { font-weight: 700; color: var(--cv-accent-a); }
 .nt-menu .nt-danger { color: #b42318; }
@@ -1986,6 +1986,26 @@ button:focus-visible,
 .shell .tasks-layout .task-index .task-index-item.is-on { background-color: #eaf1ff !important; border-color: #c9dbff !important; }
 .shell .tasks-layout .task-index .task-index-item strong { color: var(--cv-ink) !important; background: none !important; -webkit-text-fill-color: var(--cv-ink); }
 .shell .tasks-layout .task-index .task-index-item small { color: var(--cv-muted) !important; background: none !important; -webkit-text-fill-color: var(--cv-muted); }
+.shell .tasks-layout .task-index .task-index-item,
+.shell .tasks-layout .task-index .task-index-item strong,
+.shell .tasks-layout .task-index .task-index-item small { text-decoration: none !important; }
+.shell .tasks-layout .nt-check {
+  background-image: none !important;
+  background-color: #fff !important;
+  min-height: 0 !important;
+  width: 18px !important;
+  height: 18px !important;
+  padding: 0 !important;
+  margin: 5px 0 0 !important;
+  border-radius: 5px !important;
+  box-shadow: none !important;
+  flex: 0 0 18px;
+}
+.shell .tasks-layout .nt-check.is-checked {
+  background-color: var(--cv-accent-a) !important;
+  background-image: none !important;
+  border-color: var(--cv-accent-a) !important;
+}
 
 /* =====================================================================
    Account menu: the sidebar footer opens a menu above it, like the
@@ -2118,6 +2138,7 @@ button:focus-visible,
   letter-spacing: 0;
   text-align: left;
   text-transform: none;
+  text-decoration: none;
   cursor: pointer;
 }
 .account-menu .text-button:hover:not(:disabled),
