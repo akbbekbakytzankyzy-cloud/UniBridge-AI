@@ -17,7 +17,7 @@ export const TOOL_SPECS = [
   },
   {
     name: "get_my_profile",
-    description: "Return the user's profile fields (name, department, position, identifiers). Contact details and HR dates are never returned.",
+    description: "Return the user's profile fields (name, department, position, identifiers) and education entries (degree level, institution, specialty, graduation year). Contact details, HR dates and diploma numbers are never returned. Use for questions about where the user studied or their degrees.",
     parameters: { type: "object", properties: {} },
   },
   {
@@ -74,10 +74,18 @@ export function toolRunner(pool, userId) {
         return JSON.stringify({ total, byYear, byStatus });
       }
       if (name === "get_my_profile") {
-        const { rows } = await pool.query("SELECT details FROM faculty_profiles WHERE user_id=$1", [userId]);
+        const { rows } = await pool.query("SELECT details, education FROM faculty_profiles WHERE user_id=$1", [userId]);
         const d = rows[0]?.details || {};
         const allowed = ["name_cyrillic", "name_latin", "department", "position", "degree", "degree_field", "academic_title", "orcid", "openalex_id"];
-        return clip(JSON.stringify(Object.fromEntries(allowed.filter((k) => d[k]).map((k) => [k, d[k]]))));
+        const profile = Object.fromEntries(allowed.filter((k) => d[k]).map((k) => [k, d[k]]));
+        // Education entries: degree level, institution, specialty and year only.
+        // Diploma numbers are identifiers and are not returned.
+        const education = (Array.isArray(rows[0]?.education) ? rows[0].education : [])
+          .slice(0, 10)
+          .map((e) => ({ level: e?.level, institution: e?.institution, specialty: e?.specialty, year: e?.year }))
+          .filter((e) => e.level || e.institution);
+        if (education.length) profile.education = education;
+        return clip(JSON.stringify(profile));
       }
       if (name === "list_pending_items") {
         const [{ rows: imp }, { rows: dr }, { rows: unv }, { rows: unvItems }, { rows: prof }] = await Promise.all([
@@ -119,6 +127,8 @@ function directReadOnlyTool(question) {
   const publication = /\b(?:publications?|papers?|articles?)\b|публикаци\p{L}*|стать\p{L}*|жарияланым\p{L}*|мақал\p{L}*/iu.test(q);
   const profile = /\bprofile\b|профил\p{L}*|бейін\p{L}*/iu.test(q);
   if (publication && profile) return null;
+  // Questions about the user's own studies: read the education entries of the profile.
+  if (/учил|образовани|где я|study|studied|education|degree|diploma|graduat|оқы|білім|дәреже/iu.test(q)) return "get_my_profile";
 
   if (publication) {
     const ownPublications = /\bmy\s+(?:(?:academic|research|saved|own|verified|unverified)\s+)?(?:publications?|papers?|articles?)\b|\b(?:publications?|papers?|articles?)\b.{0,45}\b(?:i have|do i have|mine)\b|(?:у меня|мо[йяеи]|моих|моём).{0,60}(?:публикаци|стать)|(?:менде|менің|өзімнің).{0,60}(?:жарияланым|мақала)|(?:жарияланым|мақала)\p{L}*(?:ым|ім|ымның|імнің)/iu.test(q);
