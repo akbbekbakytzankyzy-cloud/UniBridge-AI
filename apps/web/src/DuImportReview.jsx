@@ -116,6 +116,12 @@ export default function DuImportReview({ importId, onApplied }) {
       </p>
     );
   const s = data.summary;
+  // True when every field, section and publication is already in the profile,
+  // so there is nothing a tick could add.
+  const nothingNew =
+    !data.fields.some((f) => f.status !== "same") &&
+    !Object.values(data.sections).some((rows) => rows.some((r) => !r.exists)) &&
+    !data.publications.some((p) => !["duplicate", "exists"].includes(p.status));
   const toggleGroup = (key, on) =>
     setPubs((prev) => ({
       ...prev,
@@ -148,6 +154,12 @@ export default function DuImportReview({ importId, onApplied }) {
         <strong>{s.check}</strong> {t("to check,")} {s.duplicate}{" "}
         {t("duplicates,")} {s.exists} {t("already in your list.")}
       </p>
+
+      {nothingNew && (
+        <p className="notice" role="status">
+          {t("Nothing new to add: DU and your profile already match.")}
+        </p>
+      )}
 
       <h3>{t("Profile fields")}</h3>
       {data.fields.map((f) => (

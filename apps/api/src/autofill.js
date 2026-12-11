@@ -4,6 +4,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { roleModels } from "./ai-models.js";
+import { hasCloudProfileGrant } from "./cloud-grant.js";
 import { sourceGroup, IMPORT_SOURCE_LABELS } from "./import-sources.js";
 
 // Fields the model may suggest. Contact and private HR fields are excluded.
@@ -99,7 +100,7 @@ export function autofillRouter({ pool, ai, roles = roleModels() }) {
     const sources = Object.keys(counts).filter((k) => counts[k] > 0).map((key) => ({ key, label: sourceName(key), count: counts[key] }));
     res.json({
       sources,
-      cloud: { available: Boolean(ai.cloudConfigured) },
+      cloud: { available: Boolean(ai.cloudConfigured), savedGrant: await hasCloudProfileGrant(pool, req.user.id) },
     });
   });
 
@@ -159,7 +160,7 @@ export function autofillRouter({ pool, ai, roles = roleModels() }) {
     let picked;
     try {
       picked = await ai.jsonAuto({
-        cloudConsent: input.cloudConsent === true,
+        cloudConsent: input.cloudConsent === true || (await hasCloudProfileGrant(pool, req.user.id)),
         cloudModel: roles.extraction.cloud,
         localModel: roles.autofill.local,
         localFallback: roles.autofill.localFallback,

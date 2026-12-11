@@ -4,6 +4,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { roleModels } from "./ai-models.js";
+import { hasCloudProfileGrant } from "./cloud-grant.js";
 import { sourceGroup } from "./import-sources.js";
 
 const TYPES = ["publication", "course", "project", "certificate", "material"];
@@ -69,7 +70,7 @@ export function extractionRouter({ pool, ai, roles = roleModels() }) {
       [sourceId, req.user.id],
     );
     if (!rows[0]) return res.status(404).json({ error: "Accepted source not found" });
-    const cloudConsent = req.body?.cloudConsent === true;
+    const cloudConsent = req.body?.cloudConsent === true || (await hasCloudProfileGrant(pool, req.user.id));
     let picked;
     try {
       picked = await ai.jsonAuto({

@@ -246,6 +246,18 @@ export default function Courses({ user, onCount }) {
                     <input name="title" required maxLength={200} />
                   </label>
                   <label>
+                    {t("Load a text file (.txt or .md)")}
+                    <input
+                      type="file"
+                      accept=".txt,.md,text/plain,text/markdown"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        e.target.form.elements.content.value = (await file.text()).slice(0, 100000);
+                      }}
+                    />
+                  </label>
+                  <label>
                     {t("Content")}
                     <textarea
                       name="content"
@@ -255,23 +267,6 @@ export default function Courses({ user, onCount }) {
                     />
                   </label>
                   <button disabled={busy}>{t("Publish material")}</button>
-                </form>
-              </section>
-              <section className="panel">
-                <h2>{t("Enroll a student")}</h2>
-                <p>{t("Use an existing UniBridgeAI student account.")}</p>
-                <form
-                  onSubmit={submit(async (v, f) => {
-                    await api(`/courses/${selected.id}/enrollments`, v);
-                    f.reset();
-                    setNotice(t("Student enrolled."));
-                  })}
-                >
-                  <label>
-                    {t("Student email")}
-                    <input name="email" type="email" required />
-                  </label>
-                  <button disabled={busy}>{t("Enroll student")}</button>
                 </form>
               </section>
             </div>

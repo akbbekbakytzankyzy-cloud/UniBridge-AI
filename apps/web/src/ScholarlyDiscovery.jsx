@@ -173,11 +173,11 @@ export default function ScholarlyDiscovery({ initialOrcid = "", onAdded }) {
                 placeholder={placeholder} maxLength={120} required />
             </label>
           </div>
-          <label className="access-row">
+          <label className="access-row scholarly-consent">
             <input type="checkbox" checked={allowLookup} onChange={(e) => setAllowLookup(e.target.checked)} />
             <span>{t("I allow this public OpenAlex search for the value entered above.")}</span>
           </label>
-          <button type="submit" disabled={!allowLookup || !value.trim()}>
+          <button type="submit" className="secondary scholarly-search" disabled={!allowLookup || !value.trim()}>
             {busy === "search" ? t("Searching OpenAlex…") : t("Search OpenAlex")}
           </button>
         </fieldset>

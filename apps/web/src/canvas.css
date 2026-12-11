@@ -602,11 +602,15 @@
    box, the brand uses the freed width, and buttons drop their outlines
    in favour of soft fills.
    ===================================================================== */
+/* The header band starts at the top edge and the logo sits in its exact middle. */
+.shell .sidebar {
+  padding-top: 0 !important;
+}
 .shell .sidebar-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 14px 14px 14px 10px !important;
+  padding: 16px 14px 16px 10px !important;
   min-height: 0;
 }
 .shell .sidebar-toggle {
@@ -1894,4 +1898,715 @@ button:focus-visible,
   .suggestion-edit {
     grid-template-columns: 1fr;
   }
+}
+
+/* Notion-style task list */
+.notion-panel { padding-bottom: 24px; }
+.nt-list-title { margin: 10px 0 4px; font-size: 22px; }
+.save-state { font-size: 13px; color: var(--cv-muted); white-space: nowrap; }
+.save-state.save-saved { color: #16803c; }
+.save-state.save-dirty, .save-state.save-saving { color: var(--cv-muted); }
+.save-state.save-error { color: #b42318; font-weight: 600; }
+.task-index-list { display: grid; gap: 4px; margin-top: 12px; }
+.task-index-item { display: grid; gap: 2px; text-align: left; padding: 8px 10px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--cv-text); box-shadow: none; }
+.task-index-item:hover { background: #f4f7fb; }
+.task-index-item.is-on { background: #eaf1ff; border-color: #c9dbff; }
+.task-index-item strong { font-size: 14px; }
+.task-index-item small { color: var(--cv-muted); font-size: 12px; }
+
+.nt-rows { display: grid; gap: 2px; margin-top: 12px; }
+.nt-row { position: relative; display: grid; grid-template-columns: 22px 18px minmax(0, 1fr) 140px 28px; align-items: start; gap: 6px; padding: 5px 4px; border-radius: 6px; }
+.nt-row:hover { background: #f6f8fc; }
+.nt-row.drop-before { box-shadow: inset 0 2px 0 var(--cv-accent-a); }
+.nt-row.drop-after { box-shadow: inset 0 -2px 0 var(--cv-accent-a); }
+.nt-row.kind-heading .nt-title { font-size: 18px; font-weight: 700; color: var(--cv-ink); }
+.nt-row.kind-note .nt-title { color: var(--cv-muted); font-style: italic; }
+.nt-row.is-done .nt-title { text-decoration: line-through; color: var(--cv-muted); }
+.nt-row.has-error { background: #fff5f5; }
+
+.nt-handle { width: 22px; height: 26px; padding: 0; cursor: grab; color: #b0b9c8; font-size: 12px; letter-spacing: -2px; background: none; border: 0; opacity: 0; transition: opacity .12s; }
+.nt-row:hover .nt-handle, .nt-handle:focus { opacity: 1; }
+.nt-handle:active { cursor: grabbing; }
+
+.nt-check { appearance: none; -webkit-appearance: none; width: 16px; height: 16px; margin: 6px 0 0; border: 1.5px solid #9aa6b8; border-radius: 4px; background: #fff; cursor: pointer; display: grid; place-content: center; }
+.nt-check:checked { background: var(--cv-accent-a); border-color: var(--cv-accent-a); }
+.nt-check:checked::after { content: ""; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+.nt-check:focus-visible { outline: 2px solid #9db9ff; outline-offset: 2px; }
+.nt-check-spacer { display: block; }
+
+.nt-main { display: grid; gap: 2px; min-width: 0; }
+.nt-title { width: 100%; border: 0; background: transparent; box-shadow: none; padding: 3px 4px; font: inherit; font-size: 15px; color: var(--cv-ink); border-radius: 4px; min-height: 28px; }
+.nt-title:focus { outline: none; background: #fff; box-shadow: 0 0 0 2px #cfe0ff; }
+.nt-title::placeholder { color: #a7b1c2; }
+.nt-desc { width: 100%; border: 0; background: transparent; box-shadow: none; padding: 2px 4px; font: inherit; font-size: 13px; color: var(--cv-muted); resize: none; min-height: 22px; border-radius: 4px; }
+.nt-desc:focus { outline: none; background: #fff; box-shadow: 0 0 0 2px #cfe0ff; }
+.nt-error { color: #b42318; font-size: 12px; padding-left: 4px; }
+
+.nt-date { width: 100%; border: 0; background: transparent; box-shadow: none; padding: 3px 4px; font-size: 13px; color: var(--cv-muted); min-height: 28px; }
+.nt-date:focus { outline: none; background: #fff; box-shadow: 0 0 0 2px #cfe0ff; }
+
+.nt-more { width: 28px; height: 28px; padding: 0; color: #9aa6b8; background: none; border: 0; border-radius: 6px; opacity: 0; font-size: 16px; }
+.nt-row:hover .nt-more, .nt-more:focus, .nt-more[aria-expanded="true"] { opacity: 1; }
+.nt-more:hover { background: #eef2f8; color: var(--cv-ink); }
+
+.nt-menu { position: absolute; right: 4px; top: 34px; z-index: 20; display: grid; min-width: 200px; padding: 6px; background: #fff; border: 1px solid var(--cv-line); border-radius: 8px; box-shadow: 0 10px 30px rgba(21, 42, 72, .14); }
+.nt-menu .text-button { text-align: left; padding: 6px 8px; border-radius: 4px; color: var(--cv-text); background: none; border: 0; font-size: 14px; }
+.nt-menu .text-button:hover { background: #f1f5fb; }
+.nt-menu .text-button.is-current { font-weight: 700; color: var(--cv-accent-a); }
+.nt-menu .nt-danger { color: #b42318; }
+.nt-menu hr { border: 0; border-top: 1px solid var(--cv-line); margin: 6px 0; }
+
+.nt-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+.nt-footer > div { display: flex; gap: 8px; }
+.nt-add { padding: 6px 4px; color: var(--cv-muted); background: none; border: 0; font-size: 14px; }
+.nt-add:hover { color: var(--cv-accent-a); }
+
+/* Task list refinements: real check mark, plain index cards, calmer hint */
+.tasks-layout .nt-check { appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin: 5px 0 0; padding: 0; border: 1.5px solid #9aa6b8; border-radius: 5px; background: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: none; }
+.tasks-layout .nt-check:hover { border-color: var(--cv-accent-a); }
+.tasks-layout .nt-check.is-checked { background: var(--cv-accent-a); border-color: var(--cv-accent-a); }
+.tasks-layout .nt-check:focus-visible { outline: 2px solid #9db9ff; outline-offset: 2px; }
+.tasks-layout .task-index .task-index-item { background: transparent; color: var(--cv-text); border: 1px solid transparent; box-shadow: none; border-radius: 6px; padding: 8px 10px; text-align: left; }
+.tasks-layout .task-index .task-index-item:hover { background: #f4f7fb; }
+.tasks-layout .task-index .task-index-item.is-on { background: #eaf1ff; border-color: #c9dbff; }
+.tasks-layout .task-index .task-index-item strong { color: var(--cv-ink); font-weight: 650; }
+.tasks-layout .task-index .task-index-item small { color: var(--cv-muted); }
+.tasks-layout .task-hint { display: block; margin: 2px 0 10px; }
+
+/* Override the global .shell button gradient inside the task list only */
+.shell .tasks-layout .task-index .task-index-item,
+.shell .tasks-layout .task-index .task-index-item:hover,
+.shell .tasks-layout .task-index .task-index-item.is-on {
+  background-image: none !important;
+  box-shadow: none !important;
+  border-radius: 6px !important;
+}
+.shell .tasks-layout .task-index .task-index-item { background-color: transparent !important; color: var(--cv-text) !important; }
+.shell .tasks-layout .task-index .task-index-item:hover { background-color: #f4f7fb !important; }
+.shell .tasks-layout .task-index .task-index-item.is-on { background-color: #eaf1ff !important; border-color: #c9dbff !important; }
+.shell .tasks-layout .task-index .task-index-item strong { color: var(--cv-ink) !important; background: none !important; -webkit-text-fill-color: var(--cv-ink); }
+.shell .tasks-layout .task-index .task-index-item small { color: var(--cv-muted) !important; background: none !important; -webkit-text-fill-color: var(--cv-muted); }
+
+/* =====================================================================
+   Account menu: the sidebar footer opens a menu above it, like the
+   account menu in Claude. Buttons carry .text-button so the global
+   gradient rule for .shell button does not apply to them.
+   ===================================================================== */
+.shell .sidebar .sidebar-footer {
+  position: relative;
+}
+.account-menu-root {
+  position: relative;
+}
+.shell .account-trigger {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--cv-ink) !important;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+  transition: background-color 140ms ease;
+}
+.shell .account-trigger:hover,
+.shell .account-trigger[aria-expanded="true"] {
+  background: #f1f5fb !important;
+}
+.shell .account-trigger:focus-visible {
+  outline: 2px solid var(--cv-accent-a);
+  outline-offset: 2px;
+}
+.account-trigger-text {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.account-trigger-text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--cv-ink);
+}
+.account-trigger-text small {
+  color: var(--cv-muted);
+  font-size: 12px;
+}
+.account-trigger-chevron {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--cv-muted);
+  transition: transform 160ms ease;
+}
+.account-trigger[aria-expanded="true"] .account-trigger-chevron {
+  transform: rotate(180deg);
+}
+
+.account-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 60;
+  padding: 6px;
+  background: #ffffff;
+  border: 1px solid var(--cv-line);
+  border-radius: 12px;
+  box-shadow: 0 18px 40px -12px rgba(21, 42, 72, 0.28);
+  transform-origin: bottom left;
+  animation: account-menu-in 160ms ease-out both;
+}
+@keyframes account-menu-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .account-menu,
+  .account-trigger-chevron,
+  .account-menu-switch,
+  .account-menu-switch::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.account-menu-head {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--cv-line);
+}
+.account-menu-head strong {
+  color: var(--cv-ink);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.account-menu-head small {
+  color: var(--cv-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.account-menu-group {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--cv-line);
+}
+.account-menu-group:last-child {
+  border-bottom: 0;
+}
+.account-menu .text-button,
+.account-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--cv-text);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  cursor: pointer;
+}
+.account-menu .text-button:hover:not(:disabled),
+.account-menu .text-button:focus-visible {
+  background: #f1f5fb;
+  outline: none;
+}
+.account-menu .text-button > svg {
+  flex: 0 0 auto;
+  color: var(--cv-muted);
+}
+.account-menu .text-button > span:not(.account-menu-switch) {
+  flex: 1 1 auto;
+}
+.account-menu .text-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.account-menu .text-button.is-danger,
+.account-menu .text-button.is-danger > svg {
+  color: #b42318;
+}
+.account-menu-row {
+  justify-content: space-between;
+  cursor: default;
+}
+.account-menu-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.account-menu-label svg {
+  color: var(--cv-muted);
+}
+.account-menu-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: #f1f5fb;
+  border-radius: 8px;
+}
+.account-menu-seg .text-button {
+  width: auto;
+  min-height: 0;
+  padding: 4px 8px;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--cv-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.account-menu-seg .text-button.is-on {
+  background: #ffffff;
+  color: var(--cv-ink);
+  box-shadow: 0 1px 2px rgba(21, 42, 72, 0.12);
+}
+.account-menu .text-button > .account-menu-switch {
+  flex: 0 0 30px;
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 999px;
+  background: #cfd8e6;
+  transition: background-color 160ms ease;
+}
+.account-menu .text-button > .account-menu-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 160ms ease;
+}
+.account-menu .text-button > .account-menu-switch.is-on {
+  background: var(--cv-accent-a);
+}
+.account-menu .text-button > .account-menu-switch.is-on::after {
+  transform: translateX(12px);
+}
+
+/* Collapsed sidebar: show the avatar only, and open the menu to the right */
+.sidebar.is-collapsed .account-trigger-text,
+.sidebar.is-collapsed .account-trigger-chevron {
+  display: none;
+}
+.sidebar.is-collapsed .account-menu {
+  left: 0;
+  right: auto;
+  width: 248px;
+}
+
+/* Dark theme */
+:root[data-theme="dark"] .account-menu {
+  background: #1b2433;
+  border-color: #2c3850;
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.6);
+}
+:root[data-theme="dark"] .account-menu-head,
+:root[data-theme="dark"] .account-menu-group {
+  border-color: #2c3850;
+}
+:root[data-theme="dark"] .account-menu .text-button:hover:not(:disabled),
+:root[data-theme="dark"] .account-menu .text-button:focus-visible,
+:root[data-theme="dark"] .account-menu-seg {
+  background: #243047;
+}
+:root[data-theme="dark"] .account-menu-seg .text-button.is-on {
+  background: #33415c;
+  color: #f1f5fb;
+}
+:root[data-theme="dark"] .account-menu .text-button > .account-menu-switch {
+  background: #3a4862;
+}
+:root[data-theme="dark"] .shell .account-trigger:hover,
+:root[data-theme="dark"] .shell .account-trigger[aria-expanded="true"] {
+  background: #243047 !important;
+}
+
+/* =====================================================================
+   Global search results: plain rows with soft hover, no gradient fills.
+   ===================================================================== */
+.shell .search-results .text-button.search-result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--cv-text);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  cursor: pointer;
+}
+.shell .search-results .text-button.search-result:hover,
+.shell .search-results .text-button.search-result:focus-visible {
+  background: #f1f5fb;
+  outline: none;
+}
+.shell .search-results .text-button.search-result svg {
+  flex: 0 0 auto;
+  color: var(--cv-muted);
+}
+:root[data-theme="dark"] .shell .search-results .text-button.search-result:hover,
+:root[data-theme="dark"] .shell .search-results .text-button.search-result:focus-visible {
+  background: #243047;
+}
+
+/* =====================================================================
+   Guided tour: a soft haze instead of a hard dim, a translucent card,
+   text-style secondary actions and calm, eased motion.
+   ===================================================================== */
+@keyframes tour-haze-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.tour {
+  animation: tour-haze-in 0.4s ease both;
+}
+.tour-dim {
+  background: rgba(12, 22, 38, 0.34);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  animation: tour-haze-in 0.5s ease both;
+}
+/* The spotlight is a clear window. Its dim is a blurred shadow, so the
+   edge feathers into mist instead of a hard line. */
+.tour-spotlight {
+  position: fixed;
+  border-radius: 16px;
+  outline: none;
+  box-shadow: none;
+  animation: none;
+  background: transparent;
+  transition:
+    top 0.5s cubic-bezier(0.2, 0.8, 0.2, 1),
+    left 0.5s cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.tour-spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 9999px rgba(12, 22, 38, 0.4);
+  filter: blur(7px);
+  pointer-events: none;
+}
+.tour-spotlight::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35), 0 0 36px 2px rgba(96, 140, 230, 0.32);
+  pointer-events: none;
+}
+
+.tour-card {
+  background: rgba(255, 255, 255, 0.8);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 18px;
+  box-shadow: 0 30px 60px -24px rgba(10, 20, 35, 0.45), 0 2px 8px rgba(10, 20, 35, 0.06);
+  transition:
+    top 0.5s cubic-bezier(0.2, 0.8, 0.2, 1),
+    left 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.tour-card::before {
+  display: none;
+}
+.tour-card h3 {
+  transition: opacity 0.2s ease;
+}
+.tour-card p {
+  transition: opacity 0.2s ease;
+}
+.tour-count {
+  letter-spacing: 0.08em;
+}
+
+.tour .tour-actions {
+  align-items: center;
+}
+.tour .tour-actions button {
+  white-space: nowrap;
+  border-radius: 10px;
+}
+.tour .tour-actions button.secondary {
+  background: transparent;
+  color: #5d6b80;
+  box-shadow: none;
+  padding: 9px 10px;
+}
+.tour .tour-actions button.secondary:hover:not(:disabled) {
+  background: rgba(15, 35, 70, 0.06);
+  color: #15233b;
+  transform: none;
+}
+.tour .tour-actions button.secondary:disabled {
+  opacity: 0.4;
+}
+.tour-dots {
+  flex-wrap: nowrap;
+}
+
+:root[data-theme="dark"] .tour-card {
+  background: rgba(17, 28, 46, 0.8);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 30px 60px -24px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+:root[data-theme="dark"] .tour .tour-actions button.secondary {
+  color: #9fb0c8;
+}
+:root[data-theme="dark"] .tour .tour-actions button.secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  color: #f1f5fb;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour,
+  .tour-dim,
+  .tour-card,
+  .tour-spotlight {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* =====================================================================
+   OpenAlex search: the consent checkbox sits above its text, and the
+   search button is a clear gradient when enabled and flat grey when not.
+   ===================================================================== */
+.shell .scholarly-discovery .scholarly-consent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  margin: 12px 0;
+  border: 1px solid var(--cv-line);
+  border-radius: 12px;
+  background: #f7f9fd;
+  color: var(--cv-text);
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.shell .scholarly-discovery .scholarly-consent input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--cv-accent-a);
+}
+.shell .scholarly-discovery .scholarly-search {
+  background: var(--cv-grad);
+  color: #ffffff;
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 18px;
+  font-weight: 600;
+  box-shadow: 0 10px 22px -12px rgba(37, 99, 235, 0.6);
+}
+.shell .scholarly-discovery .scholarly-search:disabled {
+  background: #e7ecf4;
+  color: #8592a8;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+:root[data-theme="dark"] .shell .scholarly-discovery .scholarly-consent {
+  background: #17223a;
+  border-color: #2c3850;
+}
+:root[data-theme="dark"] .shell .scholarly-discovery .scholarly-search:disabled {
+  background: #243047;
+  color: #6f7f99;
+}
+
+
+/* Button and type parameters only: colours are not changed here. */
+h1, h2, h3, h4 {
+  text-transform: none !important;
+  letter-spacing: -0.015em;
+}
+.shell button,
+.shell .button {
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  font-weight: 500;
+}
+.shell button:not(.secondary):not(.text-button):not(.icon-button):not(.toast-close):not(.toast-link):not(.nav-toggle):not(.avatar):not(.nav):not(.quick-item):not(.sidebar-toggle):not(.menu-toggle):not(.cal-btn):not(.stat-card):not(.link-card):not(.service-card):not(.course):not(.search-results):not(.link-button),
+.shell .button:not(.secondary) {
+  border-radius: 10px !important;
+  padding: 9px 16px;
+  font-size: 14px;
+}
+.shell button.secondary,
+.shell .button.secondary {
+  border-radius: 10px !important;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.panel {
+  border-radius: 14px;
+}
+input:not([type="checkbox"]):not([type="radio"]),
+textarea,
+select {
+  border-radius: 10px;
+}
+
+/* Cards: inner spacing, text rhythm and grid gaps. Colours are unchanged. */
+.panel {
+  padding: 24px 26px;
+}
+.panel > h2,
+.panel > header h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  line-height: 1.3;
+}
+.panel > p,
+.panel > .muted {
+  line-height: 1.6;
+  margin-top: 0;
+}
+.panel > * + * {
+  margin-top: 14px;
+}
+.stats {
+  gap: 16px;
+}
+.stat-card {
+  padding: 18px 20px;
+  border-radius: 14px;
+}
+.stat-card + .stat-card {
+  margin-top: 0;
+}
+.university-accounts-grid,
+.link-attachment-grid {
+  gap: 16px;
+}
+
+/* Button parameters: size, radius, weight, glow and press feedback. Colours are unchanged. */
+.shell button:not(.secondary):not(.text-button):not(.icon-button):not(.toast-close):not(.toast-link):not(.nav-toggle):not(.avatar):not(.nav):not(.quick-item):not(.sidebar-toggle):not(.menu-toggle):not(.cal-btn):not(.stat-card):not(.link-card):not(.service-card):not(.course):not(.search-results):not(.link-button),
+.shell .button:not(.secondary),
+.shell button.secondary,
+.shell .button.secondary {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 10px !important;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  box-shadow: none !important;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+.shell button:not(.secondary):not(.text-button):not(.icon-button):not(.toast-close):not(.toast-link):not(.nav-toggle):not(.avatar):not(.nav):not(.quick-item):not(.sidebar-toggle):not(.menu-toggle):not(.cal-btn):not(.stat-card):not(.link-card):not(.service-card):not(.course):not(.search-results):not(.link-button):active:not(:disabled),
+.shell .button:not(.secondary):active:not(:disabled),
+.shell button.secondary:active:not(:disabled),
+.shell .button.secondary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Sidebar icons and spacing. Colours and font are unchanged. */
+.shell .nav {
+  gap: 10px;
+  padding: 9px 12px;
+  min-height: 38px;
+}
+.shell .nav svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.5;
+}
+.shell .nav-label {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+.shell .stat-icon svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.5;
+}
+
+/* DU import review: disclosure arrow on the same line as its label. */
+.du-review details > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  cursor: pointer;
+}
+.du-review details > summary::-webkit-details-marker {
+  display: none;
+}
+.du-review details > summary .inline-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.du-review .inline-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+/* Checkbox rows: the box sits left of its text, on one line. Colours are unchanged. */
+label.inline-check,
+label.access-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+}
+label.inline-check > input[type="checkbox"],
+label.access-row > input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+}
+
+/* Hint under a checkbox: its own line, indented to the text. Colours are unchanged. */
+label.inline-check + small.muted {
+  display: block;
+  margin: 8px 0 0 26px;
+  line-height: 1.5;
+}
+
+/* Reading comfort: paragraphs inside cards stop at a comfortable line length. Colours are unchanged. */
+.panel p,
+.link-attachment-section p {
+  max-width: 68ch;
+  line-height: 1.6;
 }

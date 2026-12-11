@@ -5,6 +5,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { roleModels } from "./ai-models.js";
+import { hasCloudProfileGrant } from "./cloud-grant.js";
 
 // Fields a legacy export may populate. Contact, personal-date and private HR
 // fields are deliberately absent, so no model output can route them into the profile.
@@ -89,7 +90,7 @@ export function fieldMappingRouter({ pool, ai, roles = roleModels() }) {
     let picked;
     try {
       picked = await ai.jsonAuto({
-        cloudConsent: input.cloudConsent === true,
+        cloudConsent: input.cloudConsent === true || (await hasCloudProfileGrant(pool, req.user?.id)),
         cloudModel: roles.integration.cloud,
         localModel: roles.autofill.local,
         localFallback: roles.autofill.localFallback,

@@ -103,6 +103,7 @@ export default function UniversityAccounts() {
             </button>{" "}
             {account && (
               <button
+                className="secondary"
                 disabled={busy}
                 type="button"
                 onClick={() => update(p.id, null)}

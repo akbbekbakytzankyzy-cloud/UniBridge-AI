@@ -1692,6 +1692,65 @@ for (const [key, ru, kk] of suggestionTranslations) {
   messages.kk[key] = kk;
 }
 
+// notionTaskTranslations
+const notionTaskTranslations = [
+  ["Drag to reorder", "Перетащить, чтобы изменить порядок", "Ретін өзгерту үшін сүйреңіз"],
+  ["Row actions", "Действия со строкой", "Жол әрекеттері"],
+  ["To-do", "Задача", "Тапсырма"],
+  ["Add a description", "Добавить описание", "Сипаттама қосу"],
+  ["Add description", "Описание", "Сипаттама"],
+  ["Duplicate", "Дублировать", "Көшіру"],
+  ["Saving…", "Сохраняю…", "Сақталуда…"],
+  ["All changes saved", "Все изменения сохранены", "Барлық өзгерістер сақталды"],
+  ["Couldn't save. Your changes are kept on this page; try again.", "Не удалось сохранить. Изменения остались на странице, попробуйте ещё раз.", "Сақтау мүмкін болмады. Өзгерістер бетте қалды, қайталап көріңіз."],
+  ["New to-do", "Новая задача", "Жаңа тапсырма"],
+  ["Enter: new line · Tab: indent · Ctrl+Enter: done · /: block type · Ctrl+Shift+↑↓: move", "Enter — новая строка · Tab — вложить · Ctrl+Enter — выполнено · / — тип блока · Ctrl+Shift+↑↓ — переместить", "Enter — жаңа жол · Tab — ішкі деңгей · Ctrl+Enter — орындалды · / — блок түрі · Ctrl+Shift+↑↓ — жылжыту"],
+  ["Drag", "Перетащить", "Сүйреу"],
+];
+for (const [key, ru, kk] of notionTaskTranslations) {
+  messages.ru[key] = ru;
+  messages.kk[key] = kk;
+}
+
+// notionTaskTranslations2
+const notionTaskTranslations2 = [
+  ["Enter: new line · Tab: indent · Ctrl+Enter: done", "Enter — новая строка · Tab — вложить · Ctrl+Enter — выполнено", "Enter — жаңа жол · Tab — ішкі деңгей · Ctrl+Enter — орындалды"],
+  ["Mark as done", "Отметить выполненной", "Орындалды деп белгілеу"],
+  ["Mark as not done", "Снять отметку", "Белгіні алу"],
+];
+for (const [key, ru, kk] of notionTaskTranslations2) {
+  messages.ru[key] = ru;
+  messages.kk[key] = kk;
+}
+
+// accountMenuTranslations
+const accountMenuTranslations = [
+  ["Account", "Аккаунт", "Аккаунт"],
+  ["Language", "Язык", "Тіл"],
+];
+for (const [key, ru, kk] of accountMenuTranslations) {
+  messages.ru[key] = ru;
+  messages.kk[key] = kk;
+}
+
+// duNothingNewTranslations
+const duNothingNewTranslations = [
+  ["Nothing new to add: DU and your profile already match.", "Добавлять нечего: данные DU и вашего профиля уже совпадают.", "Қосатын ештеңе жоқ: DU деректері мен профиліңіз бірдей."],
+];
+for (const [key, ru, kk] of duNothingNewTranslations) {
+  messages.ru[key] = ru;
+  messages.kk[key] = kk;
+}
+
+// courseFileTranslations
+const courseFileTranslations = [
+  ["Load a text file (.txt or .md)", "Загрузить текстовый файл (.txt или .md)", "Мәтіндік файлды жүктеу (.txt немесе .md)"],
+];
+for (const [key, ru, kk] of courseFileTranslations) {
+  messages.ru[key] = ru;
+  messages.kk[key] = kk;
+}
+
 const LocaleContext = createContext(null);
 
 function initialLanguage() {

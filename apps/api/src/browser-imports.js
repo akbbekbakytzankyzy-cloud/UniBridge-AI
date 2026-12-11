@@ -3,6 +3,7 @@ import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { newToken, tokenHash } from "./security.js";
 import { roleModels } from "./ai-models.js";
+import { hasCloudProfileGrant } from "./cloud-grant.js";
 import { sourceGroup, sourceLabel } from "./import-sources.js";
 import { isDuCapture, parseDuCapture } from "./du-import.js";
 import { builtinSourceHosts, ownerAllowsSource, parseSourceUrl } from "./source-links.js";
@@ -292,7 +293,7 @@ export function browserImportsRouter(pool, { ai, roles = roleModels() } = {}) {
       let picked;
       try {
         picked = await ai.jsonAuto({
-          cloudConsent: input.cloudConsent === true,
+          cloudConsent: input.cloudConsent === true || (await hasCloudProfileGrant(pool, req.user.id)),
           cloudModel: roles.extraction.cloud,
           localModel: roles.extraction.local,
           system: SUMMARY_SYSTEM,

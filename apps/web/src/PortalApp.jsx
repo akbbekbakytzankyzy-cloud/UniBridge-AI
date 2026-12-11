@@ -13,6 +13,7 @@ import { UpdatesBanner } from "./UpdatesBanner.jsx";
 import { AcademicUpdates } from "./AcademicUpdates.jsx";
 import UniversityAccounts from "./UniversityAccounts.jsx";
 import { LanguageSelect, useI18n } from "./i18n.jsx";
+import { AccountMenu } from "./AccountMenu.jsx";
 import {
   AcademicRecords,
   AIWorkspace,
@@ -840,28 +841,19 @@ export default function PortalApp() {
         </nav>
         <div className="app-credit">{t("Developed by Gulnara Abitova. Created within the AI and Data Science Course of MIT.")}</div>
         <div className="sidebar-footer">
-          <div className="avatar">{user.name.slice(0, 1)}</div>
-          <div className="account-name">
-            <strong>{t(teacher ? "Faculty account" : "Student account")}</strong>
-            {"__TAURI_INTERNALS__" in window && (
-              <button
-                type="button"
-                className="link-button"
-                onClick={() =>
-                  import("@tauri-apps/api/core").then(({ invoke }) =>
-                    invoke("check_for_updates").catch((e) => setError(String(e))),
-                  )
-                }
-              >
-                {t("Check for updates")}
-              </button>
-            )}
-          </div>
-          <button
-            className="icon-button"
-            aria-label={t("Sign out")}
-            disabled={signingOut}
-            onClick={async () => {
+          <AccountMenu
+            user={user}
+            teacher={teacher}
+            navigate={navigate}
+            onTour={() => setTourOpen(true)}
+            signingOut={signingOut}
+            tauri={"__TAURI_INTERNALS__" in window}
+            onCheckUpdates={() =>
+              import("@tauri-apps/api/core").then(({ invoke }) =>
+                invoke("check_for_updates").catch((e) => setError(String(e))),
+              )
+            }
+            onSignOut={async () => {
               if (
                 dirty &&
                 !window.confirm(t("Discard unsaved profile changes and sign out?"))
@@ -879,9 +871,7 @@ export default function PortalApp() {
                 setSigningOut(false);
               }
             }}
-          >
-            <Icon name="logout" size={18} />
-          </button>
+          />
         </div>
       </aside>
       {menu && (
@@ -945,7 +935,15 @@ export default function PortalApp() {
               <div className="search-results">
                 {matches.length ? (
                   matches.map(([name, icon]) => (
-                    <button key={name} onClick={() => navigate(name)}>
+                    <button
+                      key={name}
+                      type="button"
+                      className="text-button search-result"
+                      onClick={() => {
+                        setSearch("");
+                        navigate(name);
+                      }}
+                    >
                       <Icon name={icon} size={16} />
                       {t(pageLabel(name))}
                     </button>

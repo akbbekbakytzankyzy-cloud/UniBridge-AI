@@ -47,12 +47,14 @@ function AutofillDialog({ profile, onClose, onApplied }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [draftRevision, setDraftRevision] = useState(0);
+  const [sourceText, setSourceText] = useState("");
 
   useEffect(() => {
     api("/autofill/options")
       .then((o) => {
         setOptions(o);
         setChosen(new Set(o.sources.map((s) => s.key)));
+        setConsent(Boolean(o.cloud?.savedGrant));
       })
       .catch((e) => setError(e.message));
     const onKey = (e) => e.key === "Escape" && onClose();
@@ -77,6 +79,7 @@ function AutofillDialog({ profile, onClose, onApplied }) {
       const r = await api("/autofill/profile/suggest", {
         sources: sourceKeys,
         cloudConsent,
+        sourceText: sourceText.trim(),
       });
       setItems(r.suggestions || []);
       setPicked(Object.fromEntries((r.suggestions || []).map((s) => [s.field, true])));
@@ -204,7 +207,7 @@ function AutofillDialog({ profile, onClose, onApplied }) {
             </small>
             <button
               type="button"
-              disabled={busy || !chosen.size}
+              disabled={busy || (!chosen.size && !sourceText.trim())}
               onClick={() => findValues()}
             >
               {t(busy && !items.length ? "Working…" : "Find values")}

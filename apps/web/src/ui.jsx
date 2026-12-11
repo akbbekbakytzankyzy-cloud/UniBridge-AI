@@ -111,6 +111,11 @@ export function applyTheme(theme) {
 export function ThemeToggle() {
   const { t } = useI18n();
   const [theme, setTheme] = useState(readTheme);
+  useEffect(() => {
+    const sync = () => setTheme(readTheme());
+    window.addEventListener("ub-theme-change", sync);
+    return () => window.removeEventListener("ub-theme-change", sync);
+  }, []);
   function toggle() {
     const next = theme === "dark" ? "light" : "dark";
     applyTheme(next);
@@ -120,6 +125,7 @@ export function ThemeToggle() {
       // Storage can be blocked; the theme still switches for this visit.
     }
     setTheme(next);
+    window.dispatchEvent(new Event("ub-theme-change"));
   }
   const dark = theme === "dark";
   return (

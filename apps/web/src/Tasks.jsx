@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "./api.js";
 import { Icon } from "./icons.jsx";
@@ -30,6 +30,10 @@ export const ACCESS_LABELS = {
   cloud_record_ai: {
     title: "Use OpenRouter for questions about my academic records",
     text: "When I ask about my records, send only the needed academic profile or publication tool results to OpenRouter. Passwords and contact details are excluded. I can turn this off anytime.",
+  },
+  cloud_profile_ai: {
+    title: "Use OpenRouter first for my academic profile",
+    text: "Auto-fill, page imports and field mapping send only the academic data I chose to OpenRouter, and use the local model only if the cloud is unavailable. I can turn this off anytime.",
   },
 };
 
@@ -552,11 +556,134 @@ export function NotificationsPanel({ navigate }) {
   );
 }
 
-// Editable task list with the required fields.
-// Stable keys for rows created in the editor (saved rows use their server id).
+// Notion-style task list: one compact line per row, inline editing, drag to reorder,
+// a row menu for type/indent/description/duplicate/delete, and autosave of drafts.
+// Saving as a finished list still requires a title, description and deadline per task.
 let rowKeySeq = 0;
 const newRow = (indent = 0) => ({ id: undefined, _key: `row-${++rowKeySeq}`, kind: "task", indent, title: "", description: "", deadline: null, done: false });
 const clampIndent = (n) => Math.min(3, Math.max(0, n));
+const ROW_KINDS = ["task", "heading", "note"];
+const KIND_LABEL = { task: "To-do", heading: "Heading", note: "Note" };
+
+function TaskRow({ task, index, error, t, menuOpen, dragArmed, dropSide, onChange, onKeyDown, onMenu, onMenuAction, onArm, onDisarm, dragHandlers }) {
+  const kind = task.kind || "task";
+  const isTask = kind === "task";
+  const [showDescription, setShowDescription] = useState(false);
+  const showDesc = isTask && (showDescription || !!task.description);
+  const classes = ["nt-row", `kind-${kind}`];
+  if (isTask && task.done) classes.push("is-done");
+  if (error) classes.push("has-error");
+  if (dropSide) classes.push(`drop-${dropSide}`);
+  return (
+    <div
+      className={classes.join(" ")}
+      style={{ paddingLeft: (task.indent || 0) * 28 }}
+      draggable={dragArmed}
+      {...dragHandlers}
+    >
+      <button
+        type="button"
+        className="text-button nt-handle"
+        aria-label={t("Drag to reorder")}
+        title={t("Drag to reorder")}
+        onMouseDown={onArm}
+        onMouseUp={onDisarm}
+      >
+        ⋮⋮
+      </button>
+      {isTask ? (
+        <button
+          type="button"
+          className={"nt-check" + (task.done ? " is-checked" : "")}
+          aria-pressed={!!task.done}
+          aria-label={t(task.done ? "Mark as not done" : "Mark as done")}
+          title={t(task.done ? "Mark as not done" : "Mark as done")}
+          onClick={() => onChange({ done: !task.done })}
+        >
+          {task.done && (
+            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+              <path d="M3.5 8.5l3 3 6-6.5" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
+        </button>
+      ) : (
+        <span className="nt-check-spacer" aria-hidden="true" />
+      )}
+      <div className="nt-main">
+        <input
+          data-task-title={index}
+          className="nt-title"
+          value={task.title}
+          maxLength={200}
+          placeholder={t(KIND_LABEL[kind])}
+          aria-label={t("Title")}
+          onChange={(e) => onChange({ title: e.target.value })}
+          onKeyDown={onKeyDown}
+        />
+        {showDesc && (
+          <textarea
+            className="nt-desc"
+            rows={1}
+            placeholder={t("Add a description")}
+            aria-label={t("Description")}
+            value={task.description}
+            maxLength={1000}
+            onChange={(e) => onChange({ description: e.target.value })}
+          />
+        )}
+        {error && <small className="nt-error">{t("Missing:")} {error.map((field) => t(field)).join(", ")}</small>}
+      </div>
+      {isTask && (
+        <input
+          type="date"
+          className="nt-date"
+          aria-label={t("Deadline")}
+          value={task.deadline || ""}
+          onChange={(e) => onChange({ deadline: e.target.value || null })}
+        />
+      )}
+      <button type="button" className="text-button nt-more" aria-label={t("Row actions")} aria-expanded={menuOpen} onClick={onMenu}>
+        ⋯
+      </button>
+      {menuOpen && (
+        <div className="nt-menu" role="menu">
+          {ROW_KINDS.map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="menuitem"
+              className={"text-button" + (k === kind ? " is-current" : "")}
+              onClick={() => {
+                onChange({ kind: k });
+                onMenuAction("close");
+              }}
+            >
+              {t(KIND_LABEL[k])}
+            </button>
+          ))}
+          <hr />
+          <button type="button" role="menuitem" className="text-button" onClick={() => onMenuAction("indent")}>{t("Indent")}</button>
+          <button type="button" role="menuitem" className="text-button" onClick={() => onMenuAction("outdent")}>{t("Outdent")}</button>
+          {isTask && (
+            <button
+              type="button"
+              role="menuitem"
+              className="text-button"
+              onClick={() => {
+                setShowDescription(true);
+                onMenuAction("close");
+              }}
+            >
+              {t("Add description")}
+            </button>
+          )}
+          <button type="button" role="menuitem" className="text-button" onClick={() => onMenuAction("duplicate")}>{t("Duplicate")}</button>
+          <button type="button" role="menuitem" className="text-button nt-danger" onClick={() => onMenuAction("delete")}>{t("Delete")}</button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function TaskListsPage({ listId, navigate }) {
   const [lists, setLists] = useState(null);
@@ -565,13 +692,21 @@ export function TaskListsPage({ listId, navigate }) {
   const [template, setTemplate] = useState("checklist");
   const [rowErrors, setRowErrors] = useState({});
   const [focusRow, setFocusRow] = useState(null);
+  const [menuIndex, setMenuIndex] = useState(null);
+  const [armed, setArmed] = useState(null);
+  const [dragFrom, setDragFrom] = useState(null);
+  const [overIndex, setOverIndex] = useState(null);
+  const [saveState, setSaveState] = useState("saved");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [newDate, setNewDate] = useState(todayIso());
+  const dirtyRef = useRef(false);
+  const persistRef = useRef(null);
   const toast = useToast();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
 
   const loadLists = () => api("/tasks/lists").then((d) => setLists(d.lists)).catch((e) => setMessage(e.message));
-  const [newDate, setNewDate] = useState(todayIso());
+
   async function createList() {
     setBusy(true);
     setMessage("");
@@ -585,11 +720,13 @@ export function TaskListsPage({ listId, navigate }) {
       setBusy(false);
     }
   }
+
   async function deleteList() {
     if (!window.confirm(t("Delete this task list? This cannot be undone."))) return;
     setBusy(true);
     try {
       await api(`/tasks/lists/${current.id}`, undefined, "DELETE");
+      dirtyRef.current = false;
       setCurrent(null);
       await loadLists();
       navigate("Task lists");
@@ -599,6 +736,7 @@ export function TaskListsPage({ listId, navigate }) {
       setBusy(false);
     }
   }
+
   useEffect(() => {
     loadLists();
   }, []);
@@ -608,80 +746,195 @@ export function TaskListsPage({ listId, navigate }) {
     if (!id) return;
     api(`/tasks/lists/${id}`)
       .then((d) => {
+        dirtyRef.current = false;
         setCurrent(d.list);
         setTasks(d.tasks);
         setTemplate(d.list.template);
         setRowErrors({});
+        setSaveState("saved");
       })
       .catch((e) => setMessage(e.message));
   }, [listId, lists]);
 
-  const update = (i, patch) => setTasks((rows) => rows.map((r, k) => (k === i ? { ...r, ...patch } : r)));
-
-  // Notion-style rows: Enter adds a row below, Backspace on an empty row removes it,
-  // Ctrl/Cmd+Enter toggles done. Focus moves to the row that the key press points at.
-  useEffect(() => {
-    if (focusRow === null) return;
-    document.querySelector(`[data-task-title="${focusRow}"]`)?.focus();
-    setFocusRow(null);
-  }, [tasks, focusRow]);
-  function addTaskAfter(i) {
+  // Every edit goes through here: it marks the list dirty for autosave and clears stale errors.
+  function editTasks(change) {
+    dirtyRef.current = true;
+    setSaveState("dirty");
     setRowErrors({});
-    setTasks((rows) => [...rows.slice(0, i + 1), newRow(rows[i] ? rows[i].indent : 0), ...rows.slice(i + 1)]);
+    setTasks(change);
+  }
+  const editRow = (i, patch) => editTasks((rows) => rows.map((r, k) => (k === i ? { ...r, ...patch } : r)));
+  const setIndent = (i, indent) => editRow(i, { indent: clampIndent(indent) });
+
+  function addAfter(i) {
+    editTasks((rows) => {
+      const indent = rows[i] ? rows[i].indent : 0;
+      return [...rows.slice(0, i + 1), newRow(indent), ...rows.slice(i + 1)];
+    });
     setFocusRow(i + 1);
   }
-  function removeTask(i) {
-    setRowErrors({});
-    setTasks((rows) => rows.filter((_, k) => k !== i));
+
+  function removeRow(i) {
+    editTasks((rows) => rows.filter((_, k) => k !== i));
     setFocusRow(Math.max(0, i - 1));
   }
+
+  function duplicateRow(i) {
+    editTasks((rows) => {
+      const copy = { ...rows[i], id: undefined, _key: `row-${++rowKeySeq}` };
+      return [...rows.slice(0, i + 1), copy, ...rows.slice(i + 1)];
+    });
+  }
+
+  function moveRow(from, to) {
+    if (from === null || to < 0 || to >= tasks.length || from === to) return;
+    editTasks((rows) => {
+      const next = [...rows];
+      const [item] = next.splice(from, 1);
+      next.splice(to, 0, item);
+      return next;
+    });
+  }
+
+  // Keyboard, close to Notion: Enter adds a line, Tab indents, Backspace on an empty line removes it,
+  // Ctrl/Cmd+Enter marks a to-do done, arrows move between lines, Ctrl/Cmd+Shift+arrows move the line,
+  // "/" on an empty line opens the block menu.
   function onTitleKey(e, i) {
-    if (e.key === "Tab") {
+    const row = tasks[i];
+    const empty = !row.title && !row.description;
+    if (e.key === "Escape") {
+      setMenuIndex(null);
+    } else if (e.key === "/" && !row.title) {
       e.preventDefault();
-      update(i, { indent: clampIndent(tasks[i].indent + (e.shiftKey ? -1 : 1)) });
+      setMenuIndex(i);
+    } else if (e.key === "Tab") {
+      e.preventDefault();
+      setIndent(i, row.indent + (e.shiftKey ? -1 : 1));
     } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      if ((tasks[i].kind || "task") === "task") update(i, { done: !tasks[i].done });
+      if ((row.kind || "task") === "task") editRow(i, { done: !row.done });
     } else if (e.key === "Enter") {
       e.preventDefault();
-      addTaskAfter(i);
-    } else if (e.key === "Backspace" && !tasks[i].title && !tasks[i].description && tasks.length > 1) {
+      if (empty && row.indent > 0) setIndent(i, row.indent - 1);
+      else addAfter(i);
+    } else if (e.key === "Backspace" && empty && tasks.length > 1) {
       e.preventDefault();
-      removeTask(i);
+      removeRow(i);
+    } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === "ArrowUp") {
+      e.preventDefault();
+      moveRow(i, i - 1);
+      setFocusRow(i - 1);
+    } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === "ArrowDown") {
+      e.preventDefault();
+      moveRow(i, i + 1);
+      setFocusRow(i + 1);
+    } else if (e.key === "ArrowUp" && e.currentTarget.selectionStart === 0 && i > 0) {
+      e.preventDefault();
+      setFocusRow(i - 1);
+    } else if (e.key === "ArrowDown" && e.currentTarget.selectionEnd === e.currentTarget.value.length && i < tasks.length - 1) {
+      e.preventDefault();
+      setFocusRow(i + 1);
     }
   }
 
-  async function save(status) {
-    setBusy(true);
-    setMessage("");
+  function onRowMenuAction(i, action) {
+    setMenuIndex(null);
+    if (action === "indent") setIndent(i, tasks[i].indent + 1);
+    else if (action === "outdent") setIndent(i, tasks[i].indent - 1);
+    else if (action === "duplicate") duplicateRow(i);
+    else if (action === "delete") removeRow(i);
+  }
+
+  // Focus follows the keyboard action after the rows re-render.
+  useEffect(() => {
+    if (focusRow === null) return;
+    document.querySelector(`[data-task-title="${Math.min(focusRow, tasks.length - 1)}"]`)?.focus();
+    setFocusRow(null);
+  }, [tasks, focusRow]);
+
+  // Close the row menu on any click outside it.
+  useEffect(() => {
+    if (menuIndex === null) return undefined;
+    const onDown = (e) => {
+      if (!e.target.closest(".nt-menu") && !e.target.closest(".nt-more")) setMenuIndex(null);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [menuIndex]);
+
+  function payload(status) {
+    return {
+      template,
+      status,
+      tasks: tasks.map((r) => ({
+        id: r.id,
+        title: r.title,
+        description: r.description,
+        deadline: r.deadline || null,
+        done: r.done,
+        kind: r.kind || "task",
+        indent: r.indent || 0,
+      })),
+    };
+  }
+
+  // Drafts may have gaps; a saved list must pass the required-field check on the server.
+  async function persist(status) {
+    if (!current) return false;
+    const body = payload(status);
+    if (status === "saved") setBusy(true);
+    setSaveState("saving");
     try {
-      await api(`/tasks/lists/${current.id}`, {
-        template,
-        status,
-        tasks: tasks.map((t) => ({
-          id: t.id,
-          title: t.title,
-          description: t.description,
-          deadline: t.deadline || null,
-          done: t.done,
-          kind: t.kind || "task",
-          indent: t.indent || 0,
-        })),
-      }, "PUT");
-      setRowErrors({});
-      toast.success(t(status === "saved" ? "Task list saved." : "Draft saved."));
-      loadLists();
+      await api(`/tasks/lists/${current.id}`, body, "PUT");
+      dirtyRef.current = false;
+      setSaveState("saved");
+      if (status === "saved") {
+        setRowErrors({});
+        toast.success(t("Task list saved."));
+        loadLists();
+      }
+      return true;
     } catch (e) {
+      setSaveState("error");
       if (e.rows) {
-        setRowErrors(Object.fromEntries(e.rows.map((r) => [r.row, r.missing])));
+        setRowErrors(Object.fromEntries(e.rows.map((r) => [r.row - 1, r.missing])));
         setMessage(t("Fill in the highlighted fields to save. Drafts can be saved with gaps."));
       } else {
         setMessage(e.message);
       }
+      return false;
     } finally {
-      setBusy(false);
+      if (status === "saved") setBusy(false);
     }
   }
+  persistRef.current = persist;
+
+  // Autosave: one draft save shortly after the last edit.
+  useEffect(() => {
+    if (!current || !dirtyRef.current) return undefined;
+    const timer = setTimeout(() => persistRef.current?.("draft"), 1200);
+    return () => clearTimeout(timer);
+  }, [tasks, template, current]);
+
+  // Leaving the page or switching lists saves pending edits first.
+  useEffect(
+    () => () => {
+      if (dirtyRef.current) persistRef.current?.("draft");
+    },
+    [],
+  );
+
+  async function openList(id) {
+    if (dirtyRef.current) await persistRef.current?.("draft");
+    navigate("Task lists", id);
+  }
+
+  const saveLabel = {
+    saved: t("All changes saved"),
+    dirty: t("Unsaved changes"),
+    saving: t("Saving…"),
+    error: t("Couldn't save. Your changes are kept on this page; try again."),
+  }[saveState];
 
   if (lists && !lists.length)
     return (
@@ -708,12 +961,10 @@ export function TaskListsPage({ listId, navigate }) {
         <div>
           <p className="eyebrow">{t("TASKS")}</p>
           <h1>{t("Task lists")}</h1>
-          <p className="muted">{t("Every task needs a date, title, description and deadline before the list can be saved.")}</p>
         </div>
       </header>
       <div className="tasks-layout">
         <aside className="panel task-index">
-          <h2>{t("Lists")}</h2>
           <div className="task-new">
             <label>
               {t("Date")}
@@ -721,83 +972,85 @@ export function TaskListsPage({ listId, navigate }) {
             </label>
             <button type="button" className="secondary" disabled={busy} onClick={createList}>{t("New task list")}</button>
           </div>
-          {(lists || []).map((l) => (
-            <button key={l.id} type="button" className={"task-index-item" + (current?.id === l.id ? " is-on" : "")} onClick={() => navigate("Task lists", l.id)}>
-              <strong>{fmtDate(l.list_date)}</strong>
-              <small>{l.task_count === 0 ? t("empty draft") : `${l.task_count} ${t(l.task_count === 1 ? "task" : "tasks")} · ${t(l.status)}`}</small>
-            </button>
-          ))}
+          <div className="task-index-list">
+            {(lists || []).map((l) => (
+              <button key={l.id} type="button" className={"task-index-item text-button" + (current?.id === l.id ? " is-on" : "")} onClick={() => openList(l.id)}>
+                <strong>{fmtDate(l.list_date)}</strong>
+                <small>{l.task_count === 0 ? t("empty draft") : `${l.task_count} ${t(l.task_count === 1 ? "task" : "tasks")} · ${t(l.status)}`}</small>
+              </button>
+            ))}
+          </div>
         </aside>
-        <section className="panel">
+        <section className="panel notion-panel">
           {current && (
             <>
               <div className="task-toolbar">
                 <label>
                   {t("Layout")}
-                  <select value={template} onChange={(e) => setTemplate(e.target.value)}>
+                  <select value={template} onChange={(e) => { dirtyRef.current = true; setSaveState("dirty"); setTemplate(e.target.value); }}>
                     <option value="checklist">{t("Checklist")}</option>
                     <option value="table">{t("Table with deadlines")}</option>
                   </select>
                 </label>
-                <small className="muted">{t("Date")} {fmtDate(current.list_date)} · {t(current.status === "saved" ? "saved" : "draft")} · {t("made by")} {t(current.created_by === "ai" ? "AI assistant" : current.created_by === "rules" ? "rules from emails" : "you")}</small>
+                <small className={"save-state save-" + saveState} role="status">{saveLabel}</small>
               </div>
-              {message && <p className={rowErrors && Object.keys(rowErrors).length ? "error" : "hint"} role="status">{message}</p>}
-              <small className="muted task-hint">{t("Enter adds a task below. Backspace on an empty task removes it. Ctrl+Enter marks it done.")}</small>
-              <div className={"task-rows " + template}>
+              <h2 className="nt-list-title">{fmtDate(current.list_date)}</h2>
+              <small className="muted task-hint">
+                {t("Enter: new line · Tab: indent · Ctrl+Enter: done")}
+              </small>
+              {message && <p className={Object.keys(rowErrors).length ? "error" : "hint"} role="status">{message}</p>}
+              <div className="nt-rows">
                 {tasks.map((task, i) => {
-                  const kind = task.kind || "task";
+                  const dropSide = overIndex === i && dragFrom !== null && dragFrom !== i ? (dragFrom < i ? "after" : "before") : null;
                   return (
-                    <div
+                    <TaskRow
                       key={task.id || task._key || i}
-                      className={"task-row kind-" + kind + (rowErrors[i + 1] ? " has-error" : "")}
-                      style={{ marginLeft: (task.indent || 0) * 28 }}
-                    >
-                      <div className="block-meta">
-                        <select aria-label={t("Block type")} value={kind} onChange={(e) => update(i, { kind: e.target.value })}>
-                          <option value="task">{t("Task")}</option>
-                          <option value="heading">{t("Heading")}</option>
-                          <option value="note">{t("Note")}</option>
-                        </select>
-                        <button type="button" className="text-button" aria-label={t("Indent")} disabled={task.indent >= 3} onClick={() => update(i, { indent: clampIndent(task.indent + 1) })}>→</button>
-                        <button type="button" className="text-button" aria-label={t("Outdent")} disabled={!task.indent} onClick={() => update(i, { indent: clampIndent(task.indent - 1) })}>←</button>
-                      </div>
-                      {kind === "task" && <input type="checkbox" aria-label={t("Done")} checked={task.done} onChange={(e) => update(i, { done: e.target.checked })} />}
-                      <label>
-                        {t(kind === "task" ? "Title" : kind === "heading" ? "Heading" : "Note")}
-                        {kind === "task" && " *"}
-                        <input
-                          data-task-title={i}
-                          value={task.title}
-                          maxLength={200}
-                          onChange={(e) => update(i, { title: e.target.value })}
-                          onKeyDown={(e) => onTitleKey(e, i)}
-                        />
-                      </label>
-                      {kind === "task" && (
-                        <>
-                          <label>
-                            {t("Description")} *
-                            <textarea rows={2} value={task.description} maxLength={1000} onChange={(e) => update(i, { description: e.target.value })} />
-                          </label>
-                          <label>
-                            {t("Deadline")} *
-                            <input type="date" value={task.deadline || ""} onChange={(e) => update(i, { deadline: e.target.value || null })} />
-                          </label>
-                        </>
-                      )}
-                      <button type="button" className="secondary" onClick={() => removeTask(i)}>{t("Remove")}</button>
-                      {rowErrors[i + 1] && <small className="row-error">{t("Missing:")} {rowErrors[i + 1].map((field) => t(field)).join(", ")}</small>}
-                    </div>
+                      task={task}
+                      index={i}
+                      t={t}
+                      error={rowErrors[i] || null}
+                      menuOpen={menuIndex === i}
+                      dragArmed={armed === i}
+                      dropSide={dropSide}
+                      onChange={(patch) => editRow(i, patch)}
+                      onKeyDown={(e) => onTitleKey(e, i)}
+                      onMenu={() => setMenuIndex(menuIndex === i ? null : i)}
+                      onMenuAction={(action) => (action === "close" ? setMenuIndex(null) : onRowMenuAction(i, action))}
+                      onArm={() => setArmed(i)}
+                      onDisarm={() => setArmed(null)}
+                      dragHandlers={{
+                        onDragStart: (e) => {
+                          setDragFrom(i);
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", "");
+                        },
+                        onDragOver: (e) => {
+                          e.preventDefault();
+                          setOverIndex(i);
+                        },
+                        onDrop: (e) => {
+                          e.preventDefault();
+                          moveRow(dragFrom, i);
+                          setDragFrom(null);
+                          setOverIndex(null);
+                          setArmed(null);
+                        },
+                        onDragEnd: () => {
+                          setDragFrom(null);
+                          setOverIndex(null);
+                          setArmed(null);
+                        },
+                      }}
+                    />
                   );
                 })}
               </div>
-              <div className="task-actions">
-                <button type="button" className="secondary" onClick={() => addTaskAfter(tasks.length - 1)}>
-                  {t("Add task")}
+              <div className="nt-footer">
+                <button type="button" className="text-button nt-add" onClick={() => (tasks.length ? addAfter(tasks.length - 1) : editTasks(() => [newRow(0)]))}>
+                  + {t("New to-do")}
                 </button>
                 <div>
-                  <button type="button" className="secondary" disabled={busy} onClick={() => save("draft")}>{t("Save draft")}</button>
-                  <button type="button" disabled={busy} onClick={() => save("saved")}>{t("Save list")}</button>
+                  <button type="button" disabled={busy} onClick={() => persist("saved")}>{t("Save list")}</button>
                   <button type="button" className="secondary" disabled={busy} onClick={deleteList}>{t("Delete list")}</button>
                 </div>
               </div>
