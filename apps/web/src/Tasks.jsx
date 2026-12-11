@@ -78,11 +78,20 @@ function useAccess(enabled) {
   return { scopes, granted, reload, error };
 }
 
+// Mail permissions only do something once Outlook is connected in Link attachment.
+const MAIL_SCOPES = ["mail_metadata", "mail_content", "ai_assistant"];
+
 function AccessSettings({ onChanged }) {
   const { scopes, granted, reload, error } = useAccess(true);
   const [busy, setBusy] = useState("");
+  const [outlook, setOutlook] = useState(null);
   const toast = useToast();
   const { t } = useI18n();
+  useEffect(() => {
+    api("/m365/status")
+      .then((d) => setOutlook(Boolean(d.connected && (d.connection?.services || []).includes("mail"))))
+      .catch(() => setOutlook(false));
+  }, []);
   async function toggle(scope, value) {
     setBusy(scope);
     try {
@@ -115,6 +124,9 @@ function AccessSettings({ onChanged }) {
               <span>
                 <strong>{t(ACCESS_LABELS[s.scope]?.title || s.scope)}</strong>
                 <small>{t(ACCESS_LABELS[s.scope]?.text || "")}</small>
+                {MAIL_SCOPES.includes(s.scope) && outlook === false && (
+                  <em className="access-note">{t("Outlook is not connected yet. Sign in under Link attachment.")}</em>
+                )}
               </span>
             </label>
           ))}
@@ -295,6 +307,98 @@ function TaskFlow({ date, count, onDone, onClose }) {
   , document.body);
 }
 
+// Lightbulb suggestions: a deadline found in an email, or a task the assistant proposed.
+// Accepting adds one task to the list for its day; "change" lets the owner edit it first.
+export function SuggestionsPanel() {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [items, setItems] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = () => api("/tasks/suggestions").then((d) => setItems(d.suggestions)).catch((e) => setError(e.message));
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function resolve(id, action, body) {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/tasks/suggestions/${id}/${action}`, body, "POST");
+      setItems((rows) => rows.filter((r) => r.id !== id));
+      setEditing(null);
+      if (action === "accept") toast.success(t("Added to your task list."));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel suggestions" aria-label={t("Suggestions")}>
+      <div className="section-heading">
+        <h2>
+          <Icon name="bulb" size={18} /> {t("Suggestions")}
+        </h2>
+        {items && items.length > 0 && <span className="count-badge">{items.length}</span>}
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      {items === null ? (
+        <p className="muted">{t("Loading…")}</p>
+      ) : items.length === 0 ? (
+        <p className="muted">{t("No suggestions. The lightbulb lists deadlines from your emails and tasks the assistant proposes.")}</p>
+      ) : (
+        <ul className="suggestion-list">
+          {items.map((s) => (
+            <li key={s.id} className="suggestion">
+              {editing?.id === s.id ? (
+                <div className="suggestion-edit">
+                  <label>
+                    {t("Title")}
+                    <input value={editing.title} maxLength={200} onChange={(e) => setEditing({ ...editing, title: e.target.value })} />
+                  </label>
+                  <label>
+                    {t("Description")}
+                    <input value={editing.description} maxLength={1000} onChange={(e) => setEditing({ ...editing, description: e.target.value })} />
+                  </label>
+                  <label>
+                    {t("Deadline")}
+                    <input type="date" value={editing.deadline || ""} onChange={(e) => setEditing({ ...editing, deadline: e.target.value || null })} />
+                  </label>
+                  <div className="suggestion-actions">
+                    <button type="button" disabled={busy || !editing.title.trim()} onClick={() => resolve(s.id, "accept", { title: editing.title.trim(), description: editing.description.trim(), deadline: editing.deadline })}>
+                      {t("Save and add")}
+                    </button>
+                    <button type="button" className="secondary" onClick={() => setEditing(null)}>{t("Cancel")}</button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <strong>{s.title}</strong>
+                    <small className="muted">
+                      {" "}
+                      · {s.deadline ? fmtDate(s.deadline) : t("No deadline")} · {t(s.kind === "task_from_message" ? "From an email" : "Proposed by the assistant")}
+                    </small>
+                  </div>
+                  <div className="suggestion-actions">
+                    <button type="button" disabled={busy} onClick={() => resolve(s.id, "accept", {})}>{t("Yes, add")}</button>
+                    <button type="button" className="secondary" disabled={busy} onClick={() => resolve(s.id, "dismiss", {})}>{t("No")}</button>
+                    <button type="button" className="secondary" disabled={busy} onClick={() => setEditing({ id: s.id, title: s.title, description: s.description || "", deadline: s.deadline })}>{t("Change")}</button>
+                  </div>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function NotificationsPanel({ navigate }) {
   const [date, setDate] = useState(todayIso());
   const [messages, setMessages] = useState(null);
@@ -371,6 +475,7 @@ export function NotificationsPanel({ navigate }) {
         </div>
       </div>
 
+      <SuggestionsPanel />
       {needsConsent && (
         <div className="consent-note">
           <strong>{t("Allow access to see your emails.")}</strong>
@@ -448,12 +553,18 @@ export function NotificationsPanel({ navigate }) {
 }
 
 // Editable task list with the required fields.
+// Stable keys for rows created in the editor (saved rows use their server id).
+let rowKeySeq = 0;
+const newRow = (indent = 0) => ({ id: undefined, _key: `row-${++rowKeySeq}`, kind: "task", indent, title: "", description: "", deadline: null, done: false });
+const clampIndent = (n) => Math.min(3, Math.max(0, n));
+
 export function TaskListsPage({ listId, navigate }) {
   const [lists, setLists] = useState(null);
   const [current, setCurrent] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [template, setTemplate] = useState("checklist");
   const [rowErrors, setRowErrors] = useState({});
+  const [focusRow, setFocusRow] = useState(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const toast = useToast();
@@ -507,6 +618,39 @@ export function TaskListsPage({ listId, navigate }) {
 
   const update = (i, patch) => setTasks((rows) => rows.map((r, k) => (k === i ? { ...r, ...patch } : r)));
 
+  // Notion-style rows: Enter adds a row below, Backspace on an empty row removes it,
+  // Ctrl/Cmd+Enter toggles done. Focus moves to the row that the key press points at.
+  useEffect(() => {
+    if (focusRow === null) return;
+    document.querySelector(`[data-task-title="${focusRow}"]`)?.focus();
+    setFocusRow(null);
+  }, [tasks, focusRow]);
+  function addTaskAfter(i) {
+    setRowErrors({});
+    setTasks((rows) => [...rows.slice(0, i + 1), newRow(rows[i] ? rows[i].indent : 0), ...rows.slice(i + 1)]);
+    setFocusRow(i + 1);
+  }
+  function removeTask(i) {
+    setRowErrors({});
+    setTasks((rows) => rows.filter((_, k) => k !== i));
+    setFocusRow(Math.max(0, i - 1));
+  }
+  function onTitleKey(e, i) {
+    if (e.key === "Tab") {
+      e.preventDefault();
+      update(i, { indent: clampIndent(tasks[i].indent + (e.shiftKey ? -1 : 1)) });
+    } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      if ((tasks[i].kind || "task") === "task") update(i, { done: !tasks[i].done });
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      addTaskAfter(i);
+    } else if (e.key === "Backspace" && !tasks[i].title && !tasks[i].description && tasks.length > 1) {
+      e.preventDefault();
+      removeTask(i);
+    }
+  }
+
   async function save(status) {
     setBusy(true);
     setMessage("");
@@ -514,7 +658,15 @@ export function TaskListsPage({ listId, navigate }) {
       await api(`/tasks/lists/${current.id}`, {
         template,
         status,
-        tasks: tasks.map((t) => ({ id: t.id, title: t.title, description: t.description, deadline: t.deadline || null, done: t.done })),
+        tasks: tasks.map((t) => ({
+          id: t.id,
+          title: t.title,
+          description: t.description,
+          deadline: t.deadline || null,
+          done: t.done,
+          kind: t.kind || "task",
+          indent: t.indent || 0,
+        })),
       }, "PUT");
       setRowErrors({});
       toast.success(t(status === "saved" ? "Task list saved." : "Draft saved."));
@@ -590,29 +742,57 @@ export function TaskListsPage({ listId, navigate }) {
                 <small className="muted">{t("Date")} {fmtDate(current.list_date)} · {t(current.status === "saved" ? "saved" : "draft")} · {t("made by")} {t(current.created_by === "ai" ? "AI assistant" : current.created_by === "rules" ? "rules from emails" : "you")}</small>
               </div>
               {message && <p className={rowErrors && Object.keys(rowErrors).length ? "error" : "hint"} role="status">{message}</p>}
+              <small className="muted task-hint">{t("Enter adds a task below. Backspace on an empty task removes it. Ctrl+Enter marks it done.")}</small>
               <div className={"task-rows " + template}>
-                {tasks.map((task, i) => (
-                  <div key={task.id || i} className={"task-row" + (rowErrors[i + 1] ? " has-error" : "")}>
-                    <input type="checkbox" aria-label={t("Done")} checked={task.done} onChange={(e) => update(i, { done: e.target.checked })} />
-                    <label>
-                      {t("Title")} *
-                      <input value={task.title} maxLength={200} onChange={(e) => update(i, { title: e.target.value })} />
-                    </label>
-                    <label>
-                      {t("Description")} *
-                      <textarea rows={2} value={task.description} maxLength={1000} onChange={(e) => update(i, { description: e.target.value })} />
-                    </label>
-                    <label>
-                      {t("Deadline")} *
-                      <input type="date" value={task.deadline || ""} onChange={(e) => update(i, { deadline: e.target.value || null })} />
-                    </label>
-                    <button type="button" className="secondary" onClick={() => setTasks((rows) => rows.filter((_, k) => k !== i))}>{t("Remove")}</button>
-                    {rowErrors[i + 1] && <small className="row-error">{t("Missing:")} {rowErrors[i + 1].map((field) => t(field)).join(", ")}</small>}
-                  </div>
-                ))}
+                {tasks.map((task, i) => {
+                  const kind = task.kind || "task";
+                  return (
+                    <div
+                      key={task.id || task._key || i}
+                      className={"task-row kind-" + kind + (rowErrors[i + 1] ? " has-error" : "")}
+                      style={{ marginLeft: (task.indent || 0) * 28 }}
+                    >
+                      <div className="block-meta">
+                        <select aria-label={t("Block type")} value={kind} onChange={(e) => update(i, { kind: e.target.value })}>
+                          <option value="task">{t("Task")}</option>
+                          <option value="heading">{t("Heading")}</option>
+                          <option value="note">{t("Note")}</option>
+                        </select>
+                        <button type="button" className="text-button" aria-label={t("Indent")} disabled={task.indent >= 3} onClick={() => update(i, { indent: clampIndent(task.indent + 1) })}>→</button>
+                        <button type="button" className="text-button" aria-label={t("Outdent")} disabled={!task.indent} onClick={() => update(i, { indent: clampIndent(task.indent - 1) })}>←</button>
+                      </div>
+                      {kind === "task" && <input type="checkbox" aria-label={t("Done")} checked={task.done} onChange={(e) => update(i, { done: e.target.checked })} />}
+                      <label>
+                        {t(kind === "task" ? "Title" : kind === "heading" ? "Heading" : "Note")}
+                        {kind === "task" && " *"}
+                        <input
+                          data-task-title={i}
+                          value={task.title}
+                          maxLength={200}
+                          onChange={(e) => update(i, { title: e.target.value })}
+                          onKeyDown={(e) => onTitleKey(e, i)}
+                        />
+                      </label>
+                      {kind === "task" && (
+                        <>
+                          <label>
+                            {t("Description")} *
+                            <textarea rows={2} value={task.description} maxLength={1000} onChange={(e) => update(i, { description: e.target.value })} />
+                          </label>
+                          <label>
+                            {t("Deadline")} *
+                            <input type="date" value={task.deadline || ""} onChange={(e) => update(i, { deadline: e.target.value || null })} />
+                          </label>
+                        </>
+                      )}
+                      <button type="button" className="secondary" onClick={() => removeTask(i)}>{t("Remove")}</button>
+                      {rowErrors[i + 1] && <small className="row-error">{t("Missing:")} {rowErrors[i + 1].map((field) => t(field)).join(", ")}</small>}
+                    </div>
+                  );
+                })}
               </div>
               <div className="task-actions">
-                <button type="button" className="secondary" onClick={() => setTasks((rows) => [...rows, { id: undefined, title: "", description: "", deadline: null, done: false }])}>
+                <button type="button" className="secondary" onClick={() => addTaskAfter(tasks.length - 1)}>
                   {t("Add task")}
                 </button>
                 <div>

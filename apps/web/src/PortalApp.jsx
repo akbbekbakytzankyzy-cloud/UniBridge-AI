@@ -44,8 +44,9 @@ const externalLinks = [
   },
 ];
 function PartnerLogos() {
+  const { t } = useI18n();
   return (
-    <div className="partner-logos" aria-label="Partner institutions">
+    <div className="partner-logos" aria-label={t("Partner institutions")}>
       <img src="/brand/university-logo.png" alt="Astana IT University" onError={(e) => { e.currentTarget.style.display = "none"; }} />
       <img src="/brand/mit-logo.png" alt="MIT" onError={(e) => { e.currentTarget.style.display = "none"; }} />
     </div>
@@ -189,7 +190,7 @@ function Login({ onLogin }) {
           <h1>{t("Your university, in one place.")}</h1>
           <p>{t("Courses, records, research and campus services.")}</p>
         </div>
-        <div className="login-bottom">Astana IT University · prototype</div>
+        <div className="login-bottom">{t("Astana IT University · prototype")}</div>
       </section>
       <section className="signin">
         <LanguageSelect />
@@ -215,7 +216,7 @@ function Login({ onLogin }) {
             </p>
             <p>
               {t("On your own computer (local version): stop the app, run")}{" "}
-              <code>npm run local:reset-password</code> in the project folder,
+              <code>npm run local:reset-password</code> {t("in the project folder,")}
               {t("then start the app again. The new password is shown in the window and saved in")}{" "}<code>data/local-access.txt</code>.
             </p>
             <button type="button" onClick={() => switchTo("signin")}>
@@ -314,14 +315,14 @@ function Login({ onLogin }) {
             target="_blank"
             rel="noreferrer"
           >
-            Official DU <Icon name="external" size={13} />
+            {t("Official DU")} <Icon name="external" size={13} />
           </a>
           <a
             href="https://lms.astanait.edu.kz/"
             target="_blank"
             rel="noreferrer"
           >
-            Official LMS <Icon name="external" size={13} />
+            {t("Official LMS")} <Icon name="external" size={13} />
           </a>
         </div>
       </section>
@@ -410,6 +411,7 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
           </span>
         </div>
       </div>
+      {teacher && <TeacherToday navigate={navigate} />}
       {teacher && <UpdatesBanner user={user} navigate={navigate} />}
       <NotificationsPanel navigate={navigate} />
       <section className="welcome-banner">
@@ -453,7 +455,6 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
           </button>
         ))}
       </div>
-      {teacher && <TeacherToday navigate={navigate} />}
       <div className="dashboard-columns">
         <div>
           <section className="panel quick-panel">
@@ -520,6 +521,7 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
   );
 }
 function PlannedAcademicPage({ page }) {
+  const { t } = useI18n();
   const details = {
     "Study plan": {
       icon: "records",
@@ -555,11 +557,11 @@ function PlannedAcademicPage({ page }) {
   return (
     <>
       <PageHeading
-        eyebrow="ACADEMICS"
-        title={d.title}
-        description={d.description}
+        eyebrow={t("ACADEMICS")}
+        title={t(d.title)}
+        description={t(d.description)}
       />
-      <EmptyState icon={d.icon} title={d.empty} description={d.text} />
+      <EmptyState icon={d.icon} title={t(d.empty)} description={t(d.text)} />
     </>
   );
 }
@@ -836,7 +838,7 @@ export default function PortalApp() {
             );
           })}
         </nav>
-        <div className="app-credit">Developed by Gulnara Abitova. Created within the AI and Data Science Course of MIT.</div>
+        <div className="app-credit">{t("Developed by Gulnara Abitova. Created within the AI and Data Science Course of MIT.")}</div>
         <div className="sidebar-footer">
           <div className="avatar">{user.name.slice(0, 1)}</div>
           <div className="account-name">
@@ -1004,8 +1006,8 @@ export default function PortalApp() {
           {page === "My courses" && (
             <Courses user={user} onCount={onCourseCount} />
           )}
-          {page === "Timetable" && <Timetable user={user} />}
-          {page === "Academic records" && <AcademicRecords user={user} />}
+          {page === "Timetable" && <Timetable user={user} navigate={navigate} />}
+          {page === "Academic records" && <AcademicRecords user={user} navigate={navigate} />}
           {page === "Services & requests" && <ServiceRequests />}
           {page === "Link attachment" && <UniversityAccounts />}
           {page === "Data access" && <DataAccessPage />}

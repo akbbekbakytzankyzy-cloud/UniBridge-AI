@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
+import { useI18n } from "./i18n.jsx";
 
 // Teacher-only forms for the Timetable and Gradebook pages.
 // The server checks course ownership again on every request.
@@ -19,18 +20,27 @@ function useTeachingCourses() {
   return { courses, error };
 }
 
-function NoCourses() {
+function NoCourses({ navigate }) {
+  const { t } = useI18n();
   return (
     <p className="muted">
-      Create a course in <strong>My courses</strong> first, then add students to
-      it.
+      {t("Create a course in My courses first, then add students to it.")}
+      {navigate && (
+        <>
+          {" "}
+          <button type="button" className="text-button" onClick={() => navigate("My courses")}>
+            {t("Create a course")}
+          </button>
+        </>
+      )}
     </p>
   );
 }
 
 const sessionTypes = ["Lecture", "Practice", "Lab", "Seminar", "Exam", "Class"];
 
-export function TimetableEditor({ defaultDate, onCreated }) {
+export function TimetableEditor({ defaultDate, onCreated, navigate }) {
+  const { t } = useI18n();
   const { courses, error: loadError } = useTeachingCourses();
   const [form, setForm] = useState({
       course: "",
@@ -76,15 +86,15 @@ export function TimetableEditor({ defaultDate, onCreated }) {
 
   return (
     <section className="panel teaching-editor">
-      <h2>Add a class</h2>
+      <h2>{t("Add a class")}</h2>
       {loadError && <p className="error">{loadError}</p>}
-      {courses && !courses.length && <NoCourses />}
+      {courses && !courses.length && <NoCourses navigate={navigate} />}
       {courses?.length > 0 && (
         <form onSubmit={submit}>
           <fieldset disabled={busy}>
             <div className="teaching-grid">
               <label>
-                Course
+                {t("Course")}
                 <select value={courseId} onChange={set("course")}>
                   {courses.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -94,18 +104,18 @@ export function TimetableEditor({ defaultDate, onCreated }) {
                 </select>
               </label>
               <label>
-                Topic
+                {t("Topic")}
                 <input
                   required
                   minLength={2}
                   maxLength={160}
                   value={form.title}
                   onChange={set("title")}
-                  placeholder="e.g. SQL joins"
+                  placeholder={t("e.g. SQL joins")}
                 />
               </label>
               <label>
-                Type
+                {t("Type")}
                 <select value={form.session_type} onChange={set("session_type")}>
                   {sessionTypes.map((t) => (
                     <option key={t}>{t}</option>
@@ -113,19 +123,19 @@ export function TimetableEditor({ defaultDate, onCreated }) {
                 </select>
               </label>
               <label>
-                Date
+                {t("Date")}
                 <input type="date" required value={form.date} onChange={set("date")} />
               </label>
               <label>
-                Starts
+                {t("Starts")}
                 <input type="time" required value={form.start} onChange={set("start")} />
               </label>
               <label>
-                Ends
+                {t("Ends")}
                 <input type="time" required value={form.end} onChange={set("end")} />
               </label>
               <label>
-                Room
+                {t("Room")}
                 <input maxLength={60} value={form.room} onChange={set("room")} placeholder="e.g. C1.2" />
               </label>
             </div>
@@ -147,7 +157,8 @@ export function TimetableEditor({ defaultDate, onCreated }) {
   );
 }
 
-export function GradeEditor({ onSaved, editing }) {
+export function GradeEditor({ onSaved, editing, navigate }) {
+  const { t } = useI18n();
   const { courses, error: loadError } = useTeachingCourses();
   const [course, setCourse] = useState(""),
     [students, setStudents] = useState([]),
@@ -200,7 +211,7 @@ export function GradeEditor({ onSaved, editing }) {
         },
         "PUT",
       );
-      setNotice("Saved as unpublished. Publish it when students should see it.");
+      setNotice(t("Saved as unpublished. Publish it when students should see it."));
       setForm({ ...form, score: "", feedback: "" });
       onSaved();
     } catch (err) {
@@ -212,15 +223,15 @@ export function GradeEditor({ onSaved, editing }) {
 
   return (
     <section className="panel teaching-editor">
-      <h2>Enter a grade</h2>
+      <h2>{t("Enter a grade")}</h2>
       {loadError && <p className="error">{loadError}</p>}
-      {courses && !courses.length && <NoCourses />}
+      {courses && !courses.length && <NoCourses navigate={navigate} />}
       {courses?.length > 0 && (
         <form onSubmit={submit}>
           <fieldset disabled={busy}>
             <div className="teaching-grid">
               <label>
-                Course
+                {t("Course")}
                 <select
                   value={courseId}
                   onChange={(e) => {
@@ -236,9 +247,9 @@ export function GradeEditor({ onSaved, editing }) {
                 </select>
               </label>
               <label>
-                Student
+                {t("Student")}
                 <select value={studentId} onChange={set("student_id")} required>
-                  {!students.length && <option value="">No students enrolled</option>}
+                  {!students.length && <option value="">{t("No students enrolled")}</option>}
                   {students.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
@@ -247,17 +258,17 @@ export function GradeEditor({ onSaved, editing }) {
                 </select>
               </label>
               <label>
-                Assessment
+                {t("Assessment")}
                 <input
                   required
                   maxLength={80}
                   value={form.assessment}
                   onChange={set("assessment")}
-                  placeholder="e.g. Midterm"
+                  placeholder={t("e.g. Midterm")}
                 />
               </label>
               <label>
-                Score (0–100)
+                {t("Score (0–100)")}
                 <input
                   type="number"
                   required
@@ -269,7 +280,7 @@ export function GradeEditor({ onSaved, editing }) {
                 />
               </label>
               <label className="wide">
-                Feedback for the student (optional)
+                {t("Feedback for the student (optional)")}
                 <input maxLength={1000} value={form.feedback} onChange={set("feedback")} />
               </label>
             </div>
@@ -313,23 +324,31 @@ export function useGradeActions(onChange, setError) {
 const localDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 export function TeacherToday({ navigate }) {
-  const [events, setEvents] = useState(null),
+  const { t, locale } = useI18n();
+  const [today, setToday] = useState(null),
+    [upcoming, setUpcoming] = useState(null),
     [pending, setPending] = useState(null),
+    [due, setDue] = useState(null),
     [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    const today = new Date();
-    const yesterday = new Date(today.getTime() - 86400000);
-    const week = new Date(today.getTime() + 7 * 86400000);
+    const now = new Date();
+    const todayDate = localDate(now);
+    const yesterday = new Date(now.getTime() - 86400000);
+    const week = new Date(now.getTime() + 7 * 86400000);
     Promise.all([
       api(`/portal/timetable?from=${localDate(yesterday)}&to=${localDate(week)}`),
       api("/portal/academic-records"),
+      api(`/tasks/due?date=${todayDate}`),
     ])
-      .then(([t, r]) => {
+      .then(([timetable, records, dueTasks]) => {
         if (!active) return;
-        const now = Date.now();
-        setEvents(t.events.filter((e) => Date.parse(e.starts_at) >= now).slice(0, 5));
-        setPending(r.records.filter((x) => !x.published_at && x.score !== null).slice(0, 5));
+        const nowMs = Date.now();
+        const sameDay = (iso) => localDate(new Date(iso)) === todayDate;
+        setToday(timetable.events.filter((e) => sameDay(e.starts_at)).sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at)));
+        setUpcoming(timetable.events.filter((e) => Date.parse(e.starts_at) >= nowMs).slice(0, 5));
+        setPending(records.records.filter((x) => !x.published_at && x.score !== null).slice(0, 5));
+        setDue(dueTasks.tasks);
       })
       .catch((e) => active && setError(e.message));
     return () => {
@@ -339,26 +358,79 @@ export function TeacherToday({ navigate }) {
 
   const when = (iso) =>
     new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const clock = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const dateLabel = new Date().toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" });
 
   return (
-    <section className="teacher-today" aria-label="Today for teachers">
+    <section className="teacher-today" aria-label={t("Today")}>
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
+      <div className="panel today-focus">
+        <div className="section-heading">
+          <h2>{t("Today")}</h2>
+          <span className="muted">{dateLabel}</span>
+        </div>
+        <div className="today-columns">
+          <div>
+            <h3>{t("Classes today")}</h3>
+            {!today ? (
+              <p className="muted">{t("Loading…")}</p>
+            ) : today.length ? (
+              <ul className="today-list">
+                {today.map((e) => (
+                  <li key={e.id}>
+                    <strong>{clock(e.starts_at)}</strong> {e.title}
+                    <span className="muted">
+                      {" "}
+                      · {e.code}
+                      {e.room ? ` · ${e.room}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">{t("No classes today.")}</p>
+            )}
+          </div>
+          <div>
+            <div className="section-heading">
+              <h3>{t("Tasks due today")}</h3>
+              <button type="button" className="text-button" onClick={() => navigate("Task lists")}>
+                {t("Open task lists")}
+              </button>
+            </div>
+            {!due ? (
+              <p className="muted">{t("Loading…")}</p>
+            ) : due.length ? (
+              <ul className="today-list">
+                {due.map((task) => (
+                  <li key={task.id} className={task.done ? "muted" : undefined}>
+                    {task.done ? "✓ " : ""}
+                    {task.title}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">{t("No tasks due today.")}</p>
+            )}
+          </div>
+        </div>
+      </div>
       <div className="panel">
         <div className="section-heading">
-          <h2>Next classes</h2>
+          <h2>{t("Next classes")}</h2>
           <button type="button" className="text-button" onClick={() => navigate("Timetable")}>
-            Open timetable
+            {t("Open timetable")}
           </button>
         </div>
-        {!events ? (
-          <p className="muted">Loading…</p>
-        ) : events.length ? (
+        {!upcoming ? (
+          <p className="muted">{t("Loading…")}</p>
+        ) : upcoming.length ? (
           <ul className="today-list">
-            {events.map((e) => (
+            {upcoming.map((e) => (
               <li key={e.id}>
                 <strong>{e.title}</strong>
                 <span className="muted">
@@ -370,18 +442,18 @@ export function TeacherToday({ navigate }) {
             ))}
           </ul>
         ) : (
-          <p className="muted">No classes in the next 7 days. Add one from the timetable.</p>
+          <p className="muted">{t("No classes in the next 7 days. Add one from the timetable.")}</p>
         )}
       </div>
       <div className="panel">
         <div className="section-heading">
-          <h2>Grades waiting to be published</h2>
+          <h2>{t("Grades waiting to be published")}</h2>
           <button type="button" className="text-button" onClick={() => navigate("Academic records")}>
-            Open gradebook
+            {t("Open gradebook")}
           </button>
         </div>
         {!pending ? (
-          <p className="muted">Loading…</p>
+          <p className="muted">{t("Loading…")}</p>
         ) : pending.length ? (
           <ul className="today-list">
             {pending.map((r) => (
@@ -395,7 +467,7 @@ export function TeacherToday({ navigate }) {
             ))}
           </ul>
         ) : (
-          <p className="muted">Every grade is published.</p>
+          <p className="muted">{t("Every grade is published.")}</p>
         )}
       </div>
     </section>

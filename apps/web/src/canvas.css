@@ -1750,3 +1750,148 @@ button:focus-visible,
     margin-right: 0;
   }
 }
+
+/* Forgot-password link: clear space from the field and the eye icon above it */
+.login .signin form > button:not(:last-of-type) {
+  display: block !important;
+  margin: 12px 4px 18px auto !important;
+  padding: 6px 4px !important;
+  font-size: 14px !important;
+  line-height: 1.2 !important;
+  text-decoration: none;
+}
+
+/* Data access: honest note when a permission has nothing connected behind it */
+.access-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  color: #b45309;
+}
+
+/* Timetable: the main action must be the most visible control in the toolbar */
+.shell .cal button.cal-btn.cal-new {
+  height: 36px !important;
+  padding: 0 16px !important;
+  border-radius: 10px !important;
+  background: var(--cv-grad) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  box-shadow: 0 10px 20px -12px rgba(79, 70, 229, 0.8) !important;
+}
+
+/* Task blocks: block type and indent controls sit on their own row above the fields. */
+.task-row {
+  grid-template-areas:
+    "meta meta meta meta"
+    "check title date remove"
+    "check desc desc desc"
+    "error error error error";
+}
+.task-row > .block-meta {
+  grid-area: meta;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.task-row > .block-meta select {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--cv-line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--cv-text);
+  font: inherit;
+  font-size: 13px;
+}
+.task-row > .block-meta .text-button {
+  min-width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #eef3fb;
+  color: var(--cv-accent-a);
+  font-weight: 700;
+}
+.task-row > .block-meta .text-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.task-row.kind-heading,
+.task-row.kind-note {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "meta meta"
+    "title remove"
+    "error error";
+}
+.task-row.kind-heading input {
+  font-size: 17px;
+  font-weight: 700;
+}
+.task-row.kind-note input {
+  color: var(--cv-muted);
+  font-style: italic;
+}
+.task-hint {
+  display: block;
+  margin: 4px 0 10px;
+}
+
+/* Suggestions (lightbulb): one row per proposal, actions on the right. */
+.suggestions .section-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.count-badge {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 11px;
+  background: var(--cv-grad);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
+.suggestion-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--cv-line);
+  border-radius: var(--cv-radius);
+  background: #fff;
+}
+.suggestion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.suggestion-edit {
+  display: grid;
+  grid-template-columns: 2fr 2fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+.suggestion-edit .suggestion-actions {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+}
+@media (max-width: 900px) {
+  .suggestion-edit {
+    grid-template-columns: 1fr;
+  }
+}

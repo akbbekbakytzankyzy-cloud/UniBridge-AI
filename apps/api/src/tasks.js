@@ -58,6 +58,8 @@ const taskInput = z.object({
   description: z.string().trim().max(1000),
   deadline: z.string().nullable(),
   done: z.boolean().default(false),
+  kind: z.enum(["task", "heading", "note"]).default("task"),
+  indent: z.number().int().min(0).max(3).default(0),
 });
 
 const dayInput = z.object({
@@ -284,6 +286,102 @@ export function tasksRouter({ pool, fetcher = fetch, ollamaUrl = process.env.OLL
     res.json({ ok: true });
   });
 
+  // Lightbulb suggestions. Imported messages whose subject or body names a deadline
+  // become one suggestion each (needs mail access). Assistant proposals land here too.
+  // Nothing reaches a task list until the owner accepts it.
+  router.get("/suggestions", async (req, res) => {
+    const granted = await grants(req.user.id);
+    if (granted.has("mail_metadata")) {
+      const { rows: messages } = await pool.query(
+        "SELECT id, sender, subject, body FROM inbox_messages WHERE owner_id=$1 AND received_at > now() - interval '14 days' ORDER BY received_at DESC LIMIT 100",
+        [req.user.id],
+      );
+      for (const m of messages) {
+        const deadline = findDeadline(granted.has("mail_content") ? `${m.subject}\n${m.body}` : m.subject);
+        if (!deadline) continue;
+        await pool.query(
+          "INSERT INTO suggestions(owner_id,kind,source_message_id,title,description,deadline) VALUES($1,'task_from_message',$2,$3,$4,$5) ON CONFLICT DO NOTHING",
+          [req.user.id, m.id, (m.subject || "Task from email").slice(0, 200), `From ${m.sender}`.slice(0, 1000), deadline],
+        );
+      }
+    }
+    const { rows } = await pool.query(
+      "SELECT id, kind, title, description, to_char(deadline,'YYYY-MM-DD') AS deadline, created_at FROM suggestions WHERE owner_id=$1 AND status='open' ORDER BY created_at DESC LIMIT 50",
+      [req.user.id],
+    );
+    res.json({ suggestions: rows, mail_access: granted.has("mail_metadata") });
+  });
+
+  // Accept as suggested, or with changes ("custom"). Adds one task to the list for its
+  // deadline day (or today), creating a draft list when none exists.
+  router.post("/suggestions/:id/accept", async (req, res) => {
+    const id = z.string().uuid().parse(req.params.id);
+    const v = z
+      .object({
+        title: z.string().trim().min(1).max(200).optional(),
+        description: z.string().trim().max(1000).optional(),
+        deadline: z.string().refine(isRealDate).nullable().optional(),
+      })
+      .strict()
+      .parse(req.body || {});
+    const result = await inTransaction(pool, async (client) => {
+      const { rows } = await client.query(
+        "SELECT id, kind, title, description, to_char(deadline,'YYYY-MM-DD') AS deadline FROM suggestions WHERE id=$1 AND owner_id=$2 AND status='open' FOR UPDATE",
+        [id, req.user.id],
+      );
+      const s = rows[0];
+      if (!s) return null;
+      const title = v.title ?? s.title;
+      const description = v.description ?? s.description;
+      const deadline = v.deadline !== undefined ? v.deadline : s.deadline;
+      const listDate = deadline || new Date().toISOString().slice(0, 10);
+      let listId = (await client.query("SELECT id FROM task_lists WHERE owner_id=$1 AND list_date=$2 ORDER BY updated_at DESC LIMIT 1", [req.user.id, listDate])).rows[0]?.id;
+      if (!listId)
+        listId = (
+          await client.query(
+            "INSERT INTO task_lists(owner_id,list_date,template,status,created_by) VALUES($1,$2,'checklist','draft',$3) RETURNING id",
+            [req.user.id, listDate, s.kind === "task_from_message" ? "rules" : "ai"],
+          )
+        ).rows[0].id;
+      const position = (await client.query("SELECT COALESCE(MAX(position)+1,0) AS p FROM tasks WHERE list_id=$1", [listId])).rows[0].p;
+      await client.query(
+        "INSERT INTO tasks(list_id,position,title,description,deadline,done,kind,indent) VALUES($1,$2,$3,$4,$5,false,'task',0)",
+        [listId, position, title, description, deadline],
+      );
+      await client.query(
+        "UPDATE suggestions SET status='accepted', resolved_at=now(), title=$2, description=$3, deadline=$4 WHERE id=$1",
+        [id, title, description, deadline],
+      );
+      return { list_id: listId };
+    });
+    if (!result) return res.status(404).json({ error: "Suggestion not found" });
+    res.status(201).json(result);
+  });
+
+  router.post("/suggestions/:id/dismiss", async (req, res) => {
+    const id = z.string().uuid().parse(req.params.id);
+    const { rowCount } = await pool.query(
+      "UPDATE suggestions SET status='dismissed', resolved_at=now() WHERE id=$1 AND owner_id=$2 AND status='open'",
+      [id, req.user.id],
+    );
+    if (!rowCount) return res.status(404).json({ error: "Suggestion not found" });
+    res.json({ ok: true });
+  });
+
+  // Open tasks with a deadline on one day, across all of the user's lists (for the dashboard).
+  router.get("/due", async (req, res) => {
+    const date = req.query.date;
+    if (!isRealDate(date)) return res.status(400).json({ error: "Date must be YYYY-MM-DD." });
+    const { rows } = await pool.query(
+      `SELECT t.id, t.list_id, t.title, t.done, to_char(t.deadline,'YYYY-MM-DD') AS deadline
+         FROM tasks t JOIN task_lists l ON l.id=t.list_id
+        WHERE l.owner_id=$1 AND t.deadline=$2 AND t.kind='task'
+        ORDER BY t.done, t.position LIMIT 50`,
+      [req.user.id, date],
+    );
+    res.json({ tasks: rows });
+  });
+
   router.get("/lists", async (req, res) => {
     const { rows } = await pool.query(
       `SELECT l.id, l.list_date, l.template, l.status, l.created_by, l.updated_at,
@@ -300,7 +398,7 @@ export function tasksRouter({ pool, fetcher = fetch, ollamaUrl = process.env.OLL
     if (!rows[0]) return res.status(404).json({ error: "Task list not found" });
     // to_char keeps the date as YYYY-MM-DD, independent of the server timezone.
     const { rows: tasks } = await pool.query(
-      "SELECT id, position, title, description, to_char(deadline,'YYYY-MM-DD') AS deadline, done FROM tasks WHERE list_id=$1 ORDER BY position",
+      "SELECT id, position, title, description, to_char(deadline,'YYYY-MM-DD') AS deadline, done, kind, indent FROM tasks WHERE list_id=$1 ORDER BY position",
       [id],
     );
     res.json({ list: rows[0], tasks });
@@ -319,7 +417,7 @@ export function tasksRouter({ pool, fetcher = fetch, ollamaUrl = process.env.OLL
       .parse(req.body);
     if (v.status === "saved") {
       const incomplete = v.tasks
-        .map((t, i) => ({ row: i + 1, missing: [!t.title && "title", !t.description && "description", !t.deadline && "deadline"].filter(Boolean) }))
+        .map((t, i) => ({ row: i + 1, kind: t.kind, missing: t.kind !== "task" ? [] : [!t.title && "title", !t.description && "description", !t.deadline && "deadline"].filter(Boolean) }))
         .filter((r) => r.missing.length);
       const badDate = v.tasks.some((t) => t.deadline && !isRealDate(t.deadline));
       if (incomplete.length || badDate)
@@ -337,8 +435,8 @@ export function tasksRouter({ pool, fetcher = fetch, ollamaUrl = process.env.OLL
       await client.query("DELETE FROM tasks WHERE list_id=$1", [id]);
       for (const [position, task] of v.tasks.entries())
         await client.query(
-          "INSERT INTO tasks(list_id,position,title,description,deadline,done) VALUES($1,$2,$3,$4,$5,$6)",
-          [id, position, task.title, task.description, task.deadline, task.done],
+          "INSERT INTO tasks(list_id,position,title,description,deadline,done,kind,indent) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+          [id, position, task.title, task.description, task.deadline, task.done, task.kind, task.indent],
         );
       return true;
     });

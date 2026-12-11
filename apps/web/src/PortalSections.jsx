@@ -47,7 +47,7 @@ function monday() {
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
   return dateString(d);
 }
-export function Timetable({ user }) {
+export function Timetable({ user, navigate }) {
   const { t } = useI18n();
   const teacher = user?.role === "teacher";
   const [from, setFrom] = useState(monday),
@@ -92,7 +92,7 @@ export function Timetable({ user }) {
   return (
     <div className="timetable-page">
       <PageHeading
-        title="Timetable"
+        title={t("Timetable")}
         eyebrow="ACADEMICS"
         description={
           teacher
@@ -118,6 +118,7 @@ export function Timetable({ user }) {
               <button type="button" className="text-button cal-btn" aria-label={t("Close")} onClick={() => setCreating(false)}>×</button>
             </div>
             <TimetableEditor
+              navigate={navigate}
               defaultDate={from}
               onCreated={(e) => {
                 setCreating(false);
@@ -133,7 +134,8 @@ export function Timetable({ user }) {
     </div>
   );
 }
-export function AcademicRecords({ user }) {
+export function AcademicRecords({ user, navigate }) {
+  const { t } = useI18n();
   const teacher = user.role === "teacher";
   const [records, setRecords] = useState(null),
     [error, setError] = useState(""),
@@ -183,14 +185,14 @@ export function AcademicRecords({ user }) {
             : "Published assessment results associated with your account."
         }
       />
-      {teacher && <GradeEditor onSaved={refresh} editing={editing} />}
+      {teacher && <GradeEditor onSaved={refresh} editing={editing} navigate={navigate} />}
       <div className="source-note">
         UniBridgeAI assessment records. Official transcript certification is not
         implemented.
         {average && (
           <>
             {" "}
-            Average score: <strong>{average}</strong> / 100.
+            {t("Average score:")} <strong>{average}</strong> / 100.
           </>
         )}
       </div>
@@ -206,42 +208,42 @@ export function AcademicRecords({ user }) {
           <div className="grade-filters" role="search">
             <input
               type="search"
-              aria-label="Search students or assessments"
-              placeholder="Search student or assessment"
+              aria-label={t("Search students or assessments")}
+              placeholder={t("Search student or assessment")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-            <select aria-label="Course" value={course} onChange={(e) => setCourse(e.target.value)}>
-              <option value="all">All courses</option>
+            <select aria-label={t("Course")} value={course} onChange={(e) => setCourse(e.target.value)}>
+              <option value="all">{t("All courses")}</option>
               {courses.map(([code, label]) => (
                 <option key={code} value={code}>
                   {label}
                 </option>
               ))}
             </select>
-            <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="all">All statuses</option>
-              <option value="published">Published</option>
-              <option value="unpublished">Not published</option>
+            <select aria-label={t("Status")} value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="all">{t("All statuses")}</option>
+              <option value="published">{t("Published")}</option>
+              <option value="unpublished">{t("Not published")}</option>
             </select>
             <span className="muted grade-count">
-              {visible.length} of {records.length}
+              {visible.length} {t("of")} {records.length}
             </span>
           </div>
         )}
-        {!visible.length && <p className="muted">No grades match these filters.</p>}
+        {!visible.length && <p className="muted">{t("No grades match these filters.")}</p>}
         {visible.length > 0 && (
         <div className="panel table-scroll">
           <table>
             <thead>
               <tr>
-                <th>Course</th>
-                {user.role === "teacher" && <th>Student</th>}
-                <th>Assessment</th>
-                <th>Score / 100</th>
-                <th>Feedback</th>
-                <th>Status</th>
-                {teacher && <th>Actions</th>}
+                <th>{t("Course")}</th>
+                {user.role === "teacher" && <th>{t("Student")}</th>}
+                <th>{t("Assessment")}</th>
+                <th>{t("Score / 100")}</th>
+                <th>{t("Feedback")}</th>
+                <th>{t("Status")}</th>
+                {teacher && <th>{t("Actions")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -280,14 +282,14 @@ export function AcademicRecords({ user }) {
                           window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
                       >
-                        Edit
+                        {t("Edit")}
                       </button>
                       <button
                         type="button"
                         className="text-button danger"
                         onClick={() => gradeAction("delete", r)}
                       >
-                        Delete
+                        {t("Delete")}
                       </button>
                     </td>
                   )}
@@ -300,7 +302,7 @@ export function AcademicRecords({ user }) {
         </>
       ) : (
         <EmptyState
-          title="No assessment records yet"
+          title={t("No assessment records yet")}
           description={
             teacher
               ? "Use “Enter a grade” above to add the first result."
@@ -334,6 +336,7 @@ const services = [
   },
 ];
 export function ServiceRequests() {
+  const { t } = useI18n();
   const [requests, setRequests] = useState([]),
     [selected, setSelected] = useState("transcript"),
     [error, setError] = useState(""),
@@ -356,7 +359,7 @@ export function ServiceRequests() {
   return (
     <>
       <PageHeading
-        title="Services & requests"
+        title={t("Services & requests")}
         description="Keep your university service requests in one place."
       />
       {error && (
@@ -381,8 +384,7 @@ export function ServiceRequests() {
         <section className="panel">
           <h2>{services.find((s) => s.id === selected).name}</h2>
           <p>
-            Drafts are private to your account. University department submission
-            is not connected.
+            {t("Drafts are private to your account. University department submission is not connected.")}
           </p>
           <form
             onSubmit={async (e) => {
@@ -411,11 +413,11 @@ export function ServiceRequests() {
           >
             <fieldset disabled={busy}>
               <label>
-                Subject
+                {t("Subject")}
                 <input name="subject" required minLength={3} maxLength={160} />
               </label>
               <label>
-                Request details
+                {t("Request details")}
                 <textarea
                   name="description"
                   required
@@ -424,23 +426,23 @@ export function ServiceRequests() {
                   rows={4}
                 />
               </label>
-              <button>Save request draft</button>
+              <button>{t("Save request draft")}</button>
             </fieldset>
           </form>
         </section>
         <section className="panel">
-          <h2>My saved drafts</h2>
+          <h2>{t("My saved drafts")}</h2>
           {requests.length ? (
             requests.map((r) => (
               <article className="request-item" key={r.id}>
-                <span className="tag">Draft · not sent</span>
+                <span className="tag">{t("Draft · not sent")}</span>
                 <h3>{r.subject}</h3>
                 <p>{r.description}</p>
                 <small>{new Date(r.created_at).toLocaleDateString()}</small>
               </article>
             ))
           ) : (
-            <div className="muted padded">No request drafts saved yet.</div>
+            <div className="muted padded">{t("No request drafts saved yet.")}</div>
           )}
         </section>
       </div>
@@ -448,6 +450,7 @@ export function ServiceRequests() {
   );
 }
 export function StudentProfile({ user }) {
+  const { t } = useI18n();
   const [profile, setProfile] = useState(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -469,7 +472,7 @@ export function StudentProfile({ user }) {
   return (
     <>
       <PageHeading
-        title="My profile"
+        title={t("My profile")}
         description="Your account and contact information."
       />
       <section className="panel identity-panel">
@@ -477,7 +480,7 @@ export function StudentProfile({ user }) {
         <div>
           <h2>{user.name}</h2>
           <p>{user.email}</p>
-          <span className="tag">Student account</span>
+          <span className="tag">{t("Student account")}</span>
         </div>
       </section>
       {error && (
@@ -487,7 +490,7 @@ export function StudentProfile({ user }) {
       )}
       {profile && (
         <section className="panel">
-          <h2>Contact details</h2>
+          <h2>{t("Contact details")}</h2>
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -507,7 +510,7 @@ export function StudentProfile({ user }) {
                     )
                   ).profile,
                 );
-                setNotice("Contact details saved.");
+                setNotice(t("Contact details saved."));
               } catch (err) {
                 setError(err.message);
               } finally {
@@ -518,7 +521,7 @@ export function StudentProfile({ user }) {
             <fieldset disabled={busy}>
               <div className="field-grid">
                 <label>
-                  Preferred name
+                  {t("Preferred name")}
                   <input
                     value={profile.preferred_name}
                     maxLength={120}
@@ -528,7 +531,7 @@ export function StudentProfile({ user }) {
                   />
                 </label>
                 <label>
-                  Phone
+                  {t("Phone")}
                   <input
                     value={profile.phone}
                     maxLength={40}
@@ -538,16 +541,15 @@ export function StudentProfile({ user }) {
                   />
                 </label>
               </div>
-              <button>Save contact details</button>
+              <button>{t("Save contact details")}</button>
             </fieldset>
           </form>
         </section>
       )}
       <section className="panel">
-        <h2>Academic information</h2>
+        <h2>{t("Academic information")}</h2>
         <p>
-          Programme, group and year of study will appear after academic
-          enrollment is set up.
+          {t("Programme, group and year of study will appear after academic enrollment is set up.")}
         </p>
       </section>
     </>
