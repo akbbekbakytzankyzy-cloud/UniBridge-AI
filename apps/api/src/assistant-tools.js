@@ -122,13 +122,15 @@ function directReadOnlyTool(question) {
   if (!q || q.length > 180 || (q.match(/\?/gu) || []).length > 1) return null;
   if (/\b(?:why|how (?:can|do|should)|compare|versus|find|search|import|add|edit|update|delete|other people|colleagues?|students?|university)\b|почему|зачем|как (?:мне|можно|добавить)|сравни|найди|поищи|добавь|измени|удали|коллег|университет|неге|қалай|салыстыр|ізде|өзгерт/iu.test(q)) return null;
 
+  // Simple questions about the user's own identity and position: read the profile directly.
+  if (/как меня зовут|меня зовут|мо[её] имя|кто я|my name|what(?:'s| is) my name|who am i|какая (?:у меня )?должность|my (?:position|department|degree)|what (?:is )?my (?:position|department|degree)|менің атым|қалай аталам/iu.test(q)) return "get_my_profile";
+  // Questions about the user's own studies: read the education entries of the profile.
+  if (/учил|образовани|где я|study|studied|education|degree|diploma|graduat|оқы|білім|дәреже/iu.test(q)) return "get_my_profile";
   const mine = /\b(?:my|mine|i|me)\b|(?:у меня|мо[йяеи]|моих|моём|меня|менде|менің|өзімнің)|(?:жарияланым|мақала)\p{L}*(?:ым|ім|ымның|імнің)/iu.test(q);
   if (!mine) return null;
   const publication = /\b(?:publications?|papers?|articles?)\b|публикаци\p{L}*|стать\p{L}*|жарияланым\p{L}*|мақал\p{L}*/iu.test(q);
   const profile = /\bprofile\b|профил\p{L}*|бейін\p{L}*/iu.test(q);
   if (publication && profile) return null;
-  // Questions about the user's own studies: read the education entries of the profile.
-  if (/учил|образовани|где я|study|studied|education|degree|diploma|graduat|оқы|білім|дәреже/iu.test(q)) return "get_my_profile";
 
   if (publication) {
     const ownPublications = /\bmy\s+(?:(?:academic|research|saved|own|verified|unverified)\s+)?(?:publications?|papers?|articles?)\b|\b(?:publications?|papers?|articles?)\b.{0,45}\b(?:i have|do i have|mine)\b|(?:у меня|мо[йяеи]|моих|моём).{0,60}(?:публикаци|стать)|(?:менде|менің|өзімнің).{0,60}(?:жарияланым|мақала)|(?:жарияланым|мақала)\p{L}*(?:ым|ім|ымның|імнің)/iu.test(q);

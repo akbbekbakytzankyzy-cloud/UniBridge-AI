@@ -86,7 +86,7 @@ test("explicit questions use one model answer call and only the signed-in teache
   const ids = Object.fromEntries((await db.query("SELECT email,id FROM users")).rows.map((r) => [r.email, r.id]));
   await db.query("INSERT INTO publications(owner_id,title,year,verification_status) VALUES($1,'My academic paper',2025,'unverified')", [ids["mine@test.edu"]]);
   await db.query("INSERT INTO publications(owner_id,title,year,verification_status) VALUES($1,'Private colleague paper',2024,'unverified')", [ids["other@test.edu"]]);
-  await db.query("INSERT INTO faculty_profiles(user_id,details) VALUES($1,$2)", [ids["mine@test.edu"], JSON.stringify({ name_latin: "My Academic Name", department: "Physics", phone: "PRIVATE_PHONE" })]);
+  await db.query("INSERT INTO faculty_profiles(user_id,details,education) VALUES($1,$2,$3)", [ids["mine@test.edu"], JSON.stringify({ name_latin: "My Academic Name", department: "Physics", phone: "PRIVATE_PHONE" }), JSON.stringify([{ level: "Bachelor", institution: "Test University", specialty: "Informatics", year: 2020, diploma_number: "SECRET_DIPLOMA" }])]);
   await db.query("INSERT INTO faculty_profiles(user_id,details) VALUES($1,$2)", [ids["other@test.edu"], JSON.stringify({ name_latin: "Other Academic Name", department: "Chemistry" })]);
 
   const cases = [
@@ -96,6 +96,8 @@ test("explicit questions use one model answer call and only the signed-in teache
     ["Which of my publications are not verified yet?", "list_pending_items", "My academic paper"],
     ["Жарияланымдарымның қайсысы әлі расталмаған?", "list_pending_items", "My academic paper"],
     ["Кратко расскажи о моем профиле.", "get_my_profile", "My Academic Name"],
+    ["Как меня зовут?", "get_my_profile", "My Academic Name"],
+    ["Где я училась?", "get_my_profile", "Test University"],
   ];
   for (const [question, expectedTool, expectedData] of cases) {
     const calls = [];
@@ -105,7 +107,7 @@ test("explicit questions use one model answer call and only the signed-in teache
     assert.equal(calls.length, 1, question);
     assert.deepEqual(calls[0].schema.required, ["answer"], question);
     assert.ok(calls[0].user.includes(expectedData), question);
-    assert.doesNotMatch(calls[0].user, /Private colleague paper|Other Academic Name|PRIVATE_PHONE/, question);
+    assert.doesNotMatch(calls[0].user, /Private colleague paper|Other Academic Name|PRIVATE_PHONE|SECRET_DIPLOMA/, question);
   }
 
   for (const question of [
