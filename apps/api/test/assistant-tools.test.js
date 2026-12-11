@@ -5,7 +5,7 @@ import { vector } from "@electric-sql/pglite-pgvector";
 import { createApp } from "../src/app.js";
 import { applyMigrations } from "../src/migrations.js";
 import { hashPassword } from "../src/security.js";
-import { toolRunner, runAssistantWithTools } from "../src/assistant-tools.js";
+import { toolRunner, runAssistantWithTools, helpTopicFor, HELP } from "../src/assistant-tools.js";
 
 test("the assistant answers from its own records through read-only tools", async (t) => {
   const db = new PGlite({ extensions: { vector } });
@@ -113,7 +113,6 @@ test("explicit questions use one model answer call and only the signed-in teache
   for (const question of [
     "How many publications does my colleague have?",
     "Why are my publications unverified?",
-    "What should I update in my profile?",
   ]) {
     const calls = [];
     const ai = { json: async (args) => (calls.push(args), { tool: null, args: {}, answer: "Needs a normal answer." }) };
@@ -122,4 +121,14 @@ test("explicit questions use one model answer call and only the signed-in teache
     assert.equal(calls.length, 1, question);
     assert.ok(calls[0].schema.required.includes("tool"), question);
   }
+});
+
+test("app how-to questions get the matching help text without a model refusal", () => {
+  assert.equal(helpTopicFor("Как загрузить CV?"), "documents");
+  assert.equal(helpTopicFor("How do I connect OneDrive?"), "onedrive");
+  assert.equal(helpTopicFor("Где данные доступа?"), "access");
+  assert.equal(helpTopicFor("What should I update in my profile?"), "profile_edit");
+  assert.match(HELP.documents, /Upload a CV/);
+  assert.match(HELP.onedrive, /Connect OneDrive/);
+  assert.match(HELP.profile_edit, /Edit your profile/);
 });

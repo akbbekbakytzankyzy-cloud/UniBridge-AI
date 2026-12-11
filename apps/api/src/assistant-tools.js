@@ -42,6 +42,10 @@ export const HELP = {
   ai: "AI assistant: the floating Assistant button opens a side panel next to the page. Ask about your saved academic profile fields and publications or the app. Record tools do not read imported page text or draft JSON. The server uses OpenRouter when available and Ollama as a backup. Academic record tool results go to OpenRouter only when you check consent for this chat or enable the saved cloud_record_ai permission in Data access; otherwise, record-based questions use Ollama on the server.",
   courses: "My courses: teachers create courses, enrol students and publish materials.",
   forms: "Department forms: private CSV or JSON snapshots of your saved profile and publications.",
+  documents: "Upload a CV or academic document: open Link attachment (Imports), choose 'Upload CV or academic document', and pick a text-based PDF or DOCX up to 5 MB. Scanned images need OCR first. The extracted items appear as drafts; nothing is saved until you confirm each one.",
+  onedrive: "OneDrive: open Link attachment (Imports) and choose 'Connect OneDrive', sign in with your Microsoft account, and pick one folder. New and changed files are imported automatically about every 15 minutes and appear for your review; nothing becomes a record until you confirm it. If the panel says OneDrive is not configured, ask the administrator to set it up.",
+  account: "Account and passwords: sign in with your UniBridgeAI email and password. University passwords are never entered or stored in the app; sign in on the source site itself. If you cannot sign in, ask the administrator to reset your access.",
+  profile_edit: "Edit your profile: open My profile, change the name, department, position or identifiers, and save. Use 'Suggest values' to fill empty fields from data you have already confirmed. Publications and certificates are edited in their own sections.",
 };
 
 export function toolRunner(pool, userId) {
@@ -157,6 +161,19 @@ function directReadOnlyTool(question) {
 // Runs the model with tools for up to `maxSteps` rounds. The model answers in
 // JSON: either {"tool": name, "args": {...}} or {"answer": text}. Any other
 // output ends the loop with an error instead of being guessed at.
+// App how-to questions (upload, OneDrive, passwords, profile editing) get the
+// matching help text directly, so the model cannot refuse them.
+export function helpTopicFor(question) {
+  const q = String(question || "").trim().toLocaleLowerCase().replace(/\s+/gu, " ");
+  if (!q || q.length > 180) return null;
+  if (/onedrive|one drive|ван\s?драйв|ванд?райв/iu.test(q)) return "onedrive";
+  if (/(загруз\p{L}*|upload|добав\p{L}*|жүкте\p{L}*).{0,30}(документ|cv|резюме|файл|file|document|құжат)|(документ|cv|файл|file|құжат\p{L}*).{0,30}(загруз|upload|жүкте)/iu.test(q)) return "documents";
+  if (/данн\p{L}*\s+доступ|доступ\p{L}*\s+к\s+данн|data access|access (?:settings|permissions|scopes?)|қолжетімділік/iu.test(q)) return "access";
+  if (/парол|password|логин|login|құпиясөз/iu.test(q)) return "account";
+  if (/(измен|редакт|обнов|заполн|edit|change|update|fill).{0,25}профил|профил\p{L}*.{0,25}(измен|редакт|обнов|заполн)|(edit|change|update|fill).{0,15}(my )?profile|профил\p{L}*.{0,15}(өзгерт|толтыр)/iu.test(q)) return "profile_edit";
+  return null;
+}
+
 export async function runAssistantWithTools({ ai, provider = "local", model, pool, userId, question, history = [], maxSteps = 4, signal }) {
   const runner = toolRunner(pool, userId);
   const catalogue = TOOL_SPECS.map((t) => `- ${t.name}: ${t.description} Args: ${JSON.stringify(t.parameters.properties || {})}`).join("\n");
@@ -197,6 +214,11 @@ export async function runAssistantWithTools({ ai, provider = "local", model, poo
     if (typeof out.answer !== "string" || !out.answer.trim())
       throw new Error("The assistant could not formulate an answer from the tool results.");
     return { answer: out.answer, tools: transcript.map((t) => t.tool) };
+  }
+  const helpTopic = helpTopicFor(question);
+  if (helpTopic && maxSteps > 0) {
+    const answer = HELP[helpTopic];
+    return { answer, tools: ["app_help"] };
   }
   const directTool = directReadOnlyTool(question);
   if (directTool && maxSteps > 0) {
