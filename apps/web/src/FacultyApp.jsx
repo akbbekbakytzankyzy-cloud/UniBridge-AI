@@ -3,18 +3,20 @@ import { api } from "./api.js";
 import AutofillButton from "./AutofillDialog.jsx";
 import ScholarlyDiscovery from "./ScholarlyDiscovery.jsx";
 import PublicationResources from "./PublicationResources.jsx";
+import { useI18n } from "./i18n.jsx";
 // Publication sources that came from an import (green in the list); "manual" is not.
 const IMPORTED_SOURCES = ["orcid", "openalex", "doi", "file", "du"];
 
 function Field({ field, value, onChange, imported }) {
+  const { t } = useI18n();
   const numeric = ["year", "number"].includes(field.type);
   return (
     <label className={imported ? "imported-field" : undefined}>
-      {field.label}
+      {t(field.label)}
       {field.required ? " *" : ""}
       {imported && (
         <small className="imported-tag">
-          {imported.source === "du" ? "Imported from DU" : "Imported"}
+          {imported.source === "du" ? t("Imported from DU") : t("Imported")}
         </small>
       )}
       <input
@@ -38,6 +40,7 @@ function Field({ field, value, onChange, imported }) {
 }
 
 export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = true }) {
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
@@ -149,9 +152,9 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
         <>
           {tab === "My profile" && (
             <>
-              <h1>My profile</h1>
+              <h1>{t("My profile")}</h1>
               <p className="muted">
-                Work email: {user.email}. Fields marked * are required.
+                {t("Work email:")} {user.email}{t(". Fields marked * are required.")}
               </p>
               <AutofillButton
                 profile={profile}
@@ -177,7 +180,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
               >
                 <fieldset disabled={busy}>
                   <section className="panel">
-                    <h2>Personal and employment details</h2>
+                    <h2>{t("Personal and employment details")}</h2>
                     <div className="field-grid">
                       {schema.fields.map((f) => (
                         <Field
@@ -198,7 +201,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                   {Object.entries(schema.collections).map(
                     ([key, collection]) => (
                       <section className="panel" key={key}>
-                        <h2>{collection.label}</h2>
+                        <h2>{t(collection.label)}</h2>
                         {profile[key].map((entry, index) => (
                           <div className="record" key={index}>
                             <div className="field-grid">
@@ -228,7 +231,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                                 )
                               }
                             >
-                              Remove entry
+                              {t("Remove entry")}
                             </button>
                           </div>
                         ))}
@@ -240,7 +243,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                             changeProfile(key, [...profile[key], {}])
                           }
                         >
-                          Add entry
+                          {t("Add entry")}
                         </button>
                       </section>
                     ),
@@ -248,12 +251,12 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                   <div className="savebar">
                     <span>
                       {dirty
-                        ? "Unsaved changes"
+                        ? t("Unsaved changes")
                         : profile.revision
-                          ? "Saved revision " + profile.revision
-                          : "Not saved yet"}
+                          ? t("Saved revision") + " " + profile.revision
+                          : t("Not saved yet")}
                     </span>
-                    <button disabled={busy}>Save profile</button>
+                    <button disabled={busy}>{t("Save profile")}</button>
                   </div>
                 </fieldset>
               </form>
@@ -261,17 +264,16 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
           )}
           {tab === "Publications" && (
             <>
-              <h1>Publications</h1>
+              <h1>{t("Publications")}</h1>
               <p className="muted">
-                Manual records are unverified. Adding a record does not confirm
-                authorship.
+                {t("Manual records are unverified. Adding a record does not confirm authorship.")}
               </p>
               <ScholarlyDiscovery
                 initialOrcid={profile.details?.orcid || ""}
                 onAdded={async () => setPublications((await api("/faculty/publications")).publications)}
               />
               <section className="panel">
-                <h2>Add a publication</h2>
+                <h2>{t("Add a publication")}</h2>
                 <form
                   onSubmit={submit(async (v, f) => {
                     await api("/faculty/publications", {
@@ -282,7 +284,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                       (await api("/faculty/publications")).publications,
                     );
                     f.reset();
-                    setNotice("Publication added as unverified.");
+                    setNotice(t("Publication added as unverified."));
                   })}
                 >
                   <fieldset disabled={busy}>
@@ -299,7 +301,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                         { key: "authors", label: "Authors" },
                       ].map((f) => (
                         <label key={f.key}>
-                          {f.label}
+                          {t(f.label)}
                           <input
                             name={f.key}
                             required={f.required}
@@ -317,14 +319,14 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                         </label>
                       ))}
                     </div>
-                    <button>Add publication</button>
+                    <button>{t("Add publication")}</button>
                   </fieldset>
                 </form>
               </section>
               {publications.map((p) =>
                 editingPub?.id === p.id ? (
                   <article className="panel" key={p.id}>
-                    <h3>Edit publication</h3>
+                    <h3>{t("Edit publication")}</h3>
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
@@ -339,7 +341,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                             (await api("/faculty/publications")).publications,
                           );
                           setEditingPub(null);
-                          setNotice("Publication saved.");
+                          setNotice(t("Publication saved."));
                         });
                       }}
                     >
@@ -353,7 +355,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                             { key: "authors", label: "Authors" },
                           ].map((f) => (
                             <label key={f.key}>
-                              {f.label}
+                              {t(f.label)}
                               <input
                                 name={f.key}
                                 required={f.required}
@@ -371,13 +373,13 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                             </label>
                           ))}
                         </div>
-                        <button>Save</button>{" "}
+                        <button>{t("Save")}</button>{" "}
                         <button
                           type="button"
                           className="secondary"
                           onClick={() => setEditingPub(null)}
                         >
-                          Cancel
+                          {t("Cancel")}
                         </button>
                       </fieldset>
                     </form>
@@ -403,7 +405,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                           target="_blank"
                           rel="noreferrer"
                         >
-                          Open article
+                          {t("Open article")}
                         </a>
                       </p>
                     )}
@@ -423,7 +425,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                         })
                       }
                     >
-                      Edit
+                      {t("Edit")}
                     </button>{" "}
                     <button
                       className="secondary"
@@ -442,63 +444,61 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                           });
                       }}
                     >
-                      Remove publication
+                      {t("Remove publication")}
                     </button>
                     <PublicationResources publication={p} />
                   </article>
                 ),
               )}
               {!publications.length && (
-                <p className="empty">No publications added yet.</p>
+                <p className="empty">{t("No publications added yet.")}</p>
               )}
             </>
           )}
           {tab === "Department forms" && (
             <>
-              <h1>Department forms</h1>
+              <h1>{t("Department forms")}</h1>
               <p className="muted">
-                Generate a private snapshot of your saved information. These are
-                UniBridgeAI draft templates; compatibility with DU/my.du has not
-                been validated.
+                {t("Generate a private snapshot of your saved information. These are UniBridgeAI draft templates; compatibility with DU/my.du has not been validated.")}
               </p>
               {dirty && (
                 <p className="notice">
-                  Save your profile changes before generating a form.
+                  {t("Save your profile changes before generating a form.")}
                 </p>
               )}
               <div className="cards">
-                {schema.templates.map((t) => (
-                  <section className="panel" key={t.id}>
-                    <span className="tag">Template v{t.version}</span>
-                    <h3>{t.name}</h3>
-                    <p>Includes: {t.sections.join(", ")}.</p>
+                {schema.templates.map((tpl) => (
+                  <section className="panel" key={tpl.id}>
+                    <span className="tag">{t("Template v")}{tpl.version}</span>
+                    <h3>{t(tpl.name)}</h3>
+                    <p>{t("Includes:")} {tpl.sections.map((x) => t(x)).join(", ")}.</p>
                     <button
                       disabled={busy || dirty || !profile.revision}
                       onClick={() =>
                         run(async () => {
                           await api("/faculty/exports", {
-                            template_id: t.id,
+                            template_id: tpl.id,
                           });
                           setExports((await api("/faculty/exports")).exports);
-                          setNotice("Form generated from your saved records.");
+                          setNotice(t("Form generated from your saved records."));
                         })
                       }
                     >
-                      Generate form
+                      {t("Generate form")}
                     </button>
                   </section>
                 ))}
               </div>
-              <h2>Generated snapshots</h2>
+              <h2>{t("Generated snapshots")}</h2>
               {exports.map((ex) => (
                 <section className="panel export-row" key={ex.id}>
                   <div>
                     <h3>
-                      {schema.templates.find((t) => t.id === ex.template_id)
-                        ?.name || ex.template_id}
+                      {t(schema.templates.find((tpl) => tpl.id === ex.template_id)
+                        ?.name || ex.template_id)}
                     </h3>
                     <small>
-                      {new Date(ex.created_at).toLocaleString()} · Template v
+                      {new Date(ex.created_at).toLocaleString()} · {t("Template v")}
                       {ex.template_version}
                     </small>
                   </div>
@@ -509,7 +509,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                       }
                       download
                     >
-                      Download CSV
+                      {t("Download CSV")}
                     </a>
                     <a
                       href={
@@ -519,14 +519,14 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                       }
                       download
                     >
-                      Download JSON
+                      {t("Download JSON")}
                     </a>
                   </div>
                 </section>
               ))}
               {!exports.length && (
                 <p className="empty">
-                  No forms generated yet. Save your profile to get started.
+                  {t("No forms generated yet. Save your profile to get started.")}
                 </p>
               )}
             </>

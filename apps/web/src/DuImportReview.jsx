@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
+import { useI18n } from "./i18n.jsx";
 
 // Review screen for a full DU profile import: profile fields, sections and
 // publications with the result of the automatic checks. Nothing is saved
@@ -39,6 +40,7 @@ const STATUS = {
 };
 
 export default function DuImportReview({ importId, onApplied }) {
+  const { t } = useI18n();
   const [data, setData] = useState(null),
     [fields, setFields] = useState({}),
     [sections, setSections] = useState({}),
@@ -110,7 +112,7 @@ export default function DuImportReview({ importId, onApplied }) {
   if (!data)
     return (
       <p className="muted">
-        Reading the DU profile and checking every DOI… this takes a few seconds.
+        {t("Reading the DU profile and checking every DOI… this takes a few seconds.")}
       </p>
     );
   const s = data.summary;
@@ -137,17 +139,17 @@ export default function DuImportReview({ importId, onApplied }) {
   return (
     <div className="du-review">
       <p className="source-note">
-        Collected from DU{" "}
+        {t("Collected from DU")}{" "}
         {data.captured_at
           ? `on ${new Date(data.captured_at).toLocaleString()}`
           : ""}
-        . Publications: <strong>{s.verified}</strong> verified by DOI,{" "}
-        {s.translated} with an English title in the registry, {s.found} DOIs
-        found by title, <strong>{s.check}</strong> to check, {s.duplicate}{" "}
-        duplicates, {s.exists} already in your list.
+        {t(". Publications:")} <strong>{s.verified}</strong> {t("verified by DOI,")}{" "}
+        {s.translated} {t("with an English title in the registry,")} {s.found} {t("DOIs found by title,")}
+        <strong>{s.check}</strong> {t("to check,")} {s.duplicate}{" "}
+        {t("duplicates,")} {s.exists} {t("already in your list.")}
       </p>
 
-      <h3>Profile fields</h3>
+      <h3>{t("Profile fields")}</h3>
       {data.fields.map((f) => (
         <label key={f.field} className="inline-check">
           <input
@@ -162,16 +164,16 @@ export default function DuImportReview({ importId, onApplied }) {
           {f.status === "different" && (
             <small className="warn-text">
               {" "}
-              (now: {String(f.current)} — tick to replace)
+              ({t("now:")} {String(f.current)} — {t("tick to replace")})
             </small>
           )}
           {f.status === "same" && (
-            <small className="muted"> (already the same)</small>
+            <small className="muted"> ({t("already the same")})</small>
           )}
         </label>
       ))}
 
-      <h3>Profile sections</h3>
+      <h3>{t("Profile sections")}</h3>
       {Object.entries(data.sections).map(([name, rows]) => {
         const fresh = rows.filter((r) => !r.exists).length;
         return (
@@ -189,9 +191,9 @@ export default function DuImportReview({ importId, onApplied }) {
                     setSections({ ...sections, [name]: e.target.checked })
                   }
                 />{" "}
-                {SECTION_LABELS[name] || name}: {fresh} new
+                {SECTION_LABELS[name] || name}: {fresh} {t("new")}
                 {rows.length - fresh
-                  ? `, ${rows.length - fresh} already there`
+                  ? `, ${rows.length - fresh} ${t("already there")}`
                   : ""}
               </label>
             </summary>
@@ -206,8 +208,8 @@ export default function DuImportReview({ importId, onApplied }) {
         );
       })}
 
-      <h3>Publications ({data.publications.length})</h3>
-      <div className="pub-tabs" role="tablist" aria-label="Filter publications">
+      <h3>{t("Publications")} ({data.publications.length})</h3>
+      <div className="pub-tabs" role="tablist" aria-label={t("Filter publications")}>
         {Object.entries(PUB_GROUPS).map(([key, group]) => {
           const count = data.publications.filter((p) => group.statuses.includes(p.status)).length;
           return (
@@ -231,10 +233,10 @@ export default function DuImportReview({ importId, onApplied }) {
           disabled={busy || !data.publications.some((p) => PUB_GROUPS.verified.statuses.includes(p.status))}
           onClick={() => toggleGroup("verified", true)}
         >
-          Select all verified
+          {t("Select all verified")}
         </button>
         <button type="button" className="secondary" disabled={busy} onClick={() => toggleGroup(pubGroup, false)}>
-          Clear this tab
+          {t("Clear this tab")}
         </button>
       </div>
       <ol className="du-pubs">
@@ -265,7 +267,7 @@ export default function DuImportReview({ importId, onApplied }) {
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    doi:{p.doi}
+                    {t("doi:")}{p.doi}
                   </a>
                 </div>
               )}

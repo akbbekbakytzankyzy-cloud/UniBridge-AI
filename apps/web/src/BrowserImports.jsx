@@ -325,7 +325,7 @@ export default function BrowserImports({ onDraftsChanged }) {
         <form onSubmit={savePaste}>
           <label>{t("Source")}
             <select value={pasteSource} onChange={(e) => setPasteSource(e.target.value)}>
-              <option value="du">Digital University</option>
+              <option value="du">{t("Digital University")}</option>
               <option value="lms">AITU LMS</option>
               <option value="mydu">MyDU</option>
               <option value="other">{t("Other attached website")}</option>
@@ -429,7 +429,7 @@ export function DraftsToConfirm() {
       {drafts.map((d) => (
         <article className="panel" key={d.id}>
           <span className="tag">
-            {d.record_type} · from {d.model}
+            {d.record_type} · {t("from")} {d.model}
           </span>
           <h3>{d.data.title}</h3>
           <ul>
