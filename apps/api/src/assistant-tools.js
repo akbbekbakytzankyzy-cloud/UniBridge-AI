@@ -17,7 +17,7 @@ export const TOOL_SPECS = [
   },
   {
     name: "get_my_profile",
-    description: "Return the user's profile fields (name, department, position, identifiers) and education entries (degree level, institution, specialty, graduation year). Contact details, HR dates and diploma numbers are never returned. Use for questions about where the user studied or their degrees.",
+    description: "Return the user's profile fields (name, department, position, identifiers), the account name and role and education entries (degree level, institution, specialty, graduation year). Contact details, HR dates and diploma numbers are never returned. Use for questions about where the user studied or their degrees.",
     parameters: { type: "object", properties: {} },
   },
   {
@@ -74,10 +74,16 @@ export function toolRunner(pool, userId) {
         return JSON.stringify({ total, byYear, byStatus });
       }
       if (name === "get_my_profile") {
-        const { rows } = await pool.query("SELECT details, education FROM faculty_profiles WHERE user_id=$1", [userId]);
+        // The account name and role come from the users table; profile fields from faculty_profiles.
+        const { rows } = await pool.query(
+          "SELECT u.name AS account_name, u.role AS account_role, f.details, f.education FROM users u LEFT JOIN faculty_profiles f ON f.user_id=u.id WHERE u.id=$1",
+          [userId],
+        );
         const d = rows[0]?.details || {};
         const allowed = ["name_cyrillic", "name_latin", "department", "position", "degree", "degree_field", "academic_title", "orcid", "openalex_id"];
         const profile = Object.fromEntries(allowed.filter((k) => d[k]).map((k) => [k, d[k]]));
+        if (rows[0]?.account_name) profile.account_name = rows[0].account_name;
+        if (rows[0]?.account_role) profile.account_role = rows[0].account_role;
         // Education entries: degree level, institution, specialty and year only.
         // Diploma numbers are identifiers and are not returned.
         const education = (Array.isArray(rows[0]?.education) ? rows[0].education : [])
