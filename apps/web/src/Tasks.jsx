@@ -35,6 +35,10 @@ export const ACCESS_LABELS = {
     title: "Use OpenRouter first for my academic profile",
     text: "Auto-fill, page imports and field mapping send only the academic data I chose to OpenRouter, and use the local model only if the cloud is unavailable. I can turn this off anytime.",
   },
+  expert_search: {
+    title: "Show my research profile in expert search",
+    text: "Other faculty can find me by my research interests and publication titles and abstracts. Only my name and a short part of my interests are shown. Contact and HR details are never shown. Embeddings are made on the local server. I can turn this off anytime.",
+  },
 };
 
 // The task list needs exactly these three grants.

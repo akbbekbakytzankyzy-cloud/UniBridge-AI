@@ -5,6 +5,8 @@ import ScholarlyDiscovery from "./ScholarlyDiscovery.jsx";
 import PublicationResources from "./PublicationResources.jsx";
 import NameVariants from "./NameVariants.jsx";
 import ActivityLog from "./ActivityLog.jsx";
+import ResearchProfile from "./ResearchProfile.jsx";
+import CoauthorGraph from "./CoauthorGraph.jsx";
 import { useI18n } from "./i18n.jsx";
 // Publication sources that came from an import (green in the list); "manual" is not.
 const IMPORTED_SOURCES = ["orcid", "openalex", "doi", "file", "du"];
@@ -271,6 +273,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
           )}
           {tab === "My profile" && (
             <>
+              <ResearchProfile />
               <NameVariants onChanged={() => setJournalVersion((v) => v + 1)} />
               <ActivityLog key={journalVersion} />
             </>
@@ -285,6 +288,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                 initialOrcid={profile.details?.orcid || ""}
                 onAdded={async () => setPublications((await api("/faculty/publications")).publications)}
               />
+              <CoauthorGraph />
               <section className="panel">
                 <h2>{t("Add a publication")}</h2>
                 <form
@@ -345,6 +349,10 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                           />
                         </label>
                       ))}
+                      <label>
+                        {t("Abstract (optional)")}
+                        <textarea name="abstract" rows={4} maxLength={5000} />
+                      </label>
                     </div>
                     {similarPubs.length > 0 && (
                       <div className="muted" role="alert">
@@ -434,6 +442,21 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                               />
                             </label>
                           ))}
+                          <label>
+                            {t("Abstract (optional)")}
+                            <textarea
+                              name="abstract"
+                              rows={4}
+                              maxLength={5000}
+                              value={editingPub.values.abstract ?? ""}
+                              onChange={(e) =>
+                                setEditingPub({
+                                  ...editingPub,
+                                  values: { ...editingPub.values, abstract: e.target.value },
+                                })
+                              }
+                            />
+                          </label>
                         </div>
                         <button>{t("Save")}</button>{" "}
                         <button
@@ -483,6 +506,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                             doi: p.doi ?? "",
                             venue: p.venue ?? "",
                             authors: p.authors ?? "",
+                            abstract: p.abstract ?? "",
                           },
                         })
                       }

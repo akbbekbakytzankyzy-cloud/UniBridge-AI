@@ -5,7 +5,7 @@ import { hasLocalModel, roleModels } from "./ai-models.js";
 // Tasks from the user's own mail. Nothing is read or sent to AI until the
 // user grants the matching access in the Data access settings.
 
-export const SCOPES = ["mail_metadata", "mail_content", "ai_assistant", "orcid_updates", "scholarly_discovery", "cloud_record_ai", "cloud_profile_ai"];
+export const SCOPES = ["mail_metadata", "mail_content", "ai_assistant", "orcid_updates", "scholarly_discovery", "cloud_record_ai", "cloud_profile_ai", "expert_search"];
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 // A real calendar date in YYYY-MM-DD form (rejects 2026-13-99).

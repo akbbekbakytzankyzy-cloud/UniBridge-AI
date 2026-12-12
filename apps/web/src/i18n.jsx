@@ -1781,6 +1781,31 @@ for (const [key, ru, kk] of nameVariantsAndLogTranslations) {
   messages.kk[key] = kk;
 }
 
+// researchAndGraphTranslations
+const researchAndGraphTranslations = [
+  ["Co-author graph", "Граф соавторов", "Бірлесіп жазушылар графигі"],
+  ["Co-authors from your publication list. Lines show shared works.", "Соавторы из вашего списка публикаций. Линии показывают общие работы.", "Жарияланымдар тізіміңіздегі бірлесіп жазушылар. Сызықтар ортақ жұмыстарды көрсетеді."],
+  ["Show co-author graph", "Показать граф соавторов", "Бірлесіп жазушылар графигін көрсету"],
+  ["Hide co-author graph", "Скрыть граф соавторов", "Бірлесіп жазушылар графигін жасыру"],
+  ["Add publications with author names to see the graph.", "Добавьте публикации с именами авторов, чтобы увидеть граф.", "Графикті көру үшін авторлардың аты бар жарияланымдарды қосыңыз."],
+  ["co-authors", "соавторов", "бірлесіп жазушы"],
+  ["links", "связей", "байланыс"],
+  ["Abstract (optional)", "Аннотация (необязательно)", "Аннотация (міндетті емес)"],
+  ["Research interests", "Научные интересы", "Ғылыми қызығушылықтар"],
+  ["Describe your research in a few sentences. It is used for expert search and stays on this server.", "Опишите свои исследования в нескольких предложениях. Это используется для поиска экспертов и хранится на этом сервере.", "Зерттеулеріңізді бірнеше сөйлемде сипаттаңыз. Бұл сарапшыларды іздеу үшін қолданылады және осы серверде сақталады."],
+  ["Save interests", "Сохранить интересы", "Қызығушылықтарды сақтау"],
+  ["Interests saved.", "Интересы сохранены.", "Қызығушылықтар сақталды."],
+  ["Interests saved. The search index updates when the local AI model is available.", "Интересы сохранены. Индекс поиска обновится, когда будет доступна локальная модель ИИ.", "Қызығушылықтар сақталды. Локальді ЖИ моделі қолжетімді болғанда іздеу индексі жаңартылады."],
+  ["Find experts", "Найти экспертов", "Сарапшыларды табу"],
+  ["To appear in expert search, turn on \"Show my research profile in expert search\" in Data access.", "Чтобы вас находили в поиске экспертов, включите «Показывать мой научный профиль в поиске экспертов» в разделе «Доступ к данным».", "Сарапшыларды іздеуде көрінуіңіз үшін «Доступ к данным» бөлімінде «Ғылыми профилімді сарапшыларды іздеуде көрсету» опциясын қосыңыз."],
+  ["For example: machine learning in education", "Например: машинное обучение в образовании", "Мысалы: білім берудегі машиналық оқыту"],
+  ["No matching experts. Only faculty who allowed expert search are shown.", "Подходящих экспертов нет. Показываются только преподаватели, которые разрешили поиск экспертов.", "Сәйкес сарапшылар жоқ. Тек сарапшыларды іздеуге рұқсат берген оқытушылар көрсетіледі."],
+];
+for (const [key, ru, kk] of researchAndGraphTranslations) {
+  messages.ru[key] = ru;
+  messages.kk[key] = kk;
+}
+
 const LocaleContext = createContext(null);
 
 function initialLanguage() {

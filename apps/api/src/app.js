@@ -30,6 +30,7 @@ import { m365CallbackRouter, m365Router } from "./microsoft365.js";
 import { extractionRouter } from "./extraction.js";
 import { fieldMappingRouter } from "./field-mapping.js";
 import { createAIClient } from "./ai-client.js";
+import { roleModels } from "./ai-models.js";
 import {
   newToken,
   readSession,
@@ -253,7 +254,13 @@ export async function createApp(
   app.use("/api/autofill", autofillHistoryRouter({ pool }));
   app.use("/api/field-mapping", fieldMappingRouter({ pool, ai: aiClient }));
   app.use("/api/browser-imports", browserImportsRouter(pool, { ai: aiClient }));
-  app.use("/api/faculty", facultyRouter(pool, { fetcher: scholarlyFetch }));
+  // Research embeddings always use the local model (bge-m3), never a cloud provider.
+  const embeddingModel = roleModels().embeddings.local;
+  const research = {
+    model: embeddingModel,
+    embed: (texts) => aiClient.embed(embeddingModel, texts),
+  };
+  app.use("/api/faculty", facultyRouter(pool, { fetcher: scholarlyFetch, research }));
   app.use("/api/portal/teaching", teachingRouter(pool));
   app.use("/api/onedrive", onedriveRouter(pool, onedriveCfg));
   app.use("/api/m365", m365Router(pool, m365Cfg));

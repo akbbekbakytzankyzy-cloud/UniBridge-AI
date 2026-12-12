@@ -6,6 +6,12 @@ import { importPublications } from "./scholarly.js";
 import { discoverOpenAlex, fetchOpenAlexWorkById } from "./scholarly-discovery.js";
 import { publicationResourcesRouter } from "./publication-resources.js";
 import { recordAudit, listAudit } from "./audit.js";
+import {
+  EXPERT_SCOPE,
+  buildCoauthorGraph,
+  refreshResearchVector,
+  searchExperts,
+} from "./research.js";
 export const profileSchema = JSON.parse(
   readFileSync(
     new URL("../../../schema/profile_schema.json", import.meta.url),
@@ -63,6 +69,7 @@ const publicationInput = z
       .transform((v) => v.toLowerCase() || null),
     venue: z.string().trim().max(300),
     authors: z.string().trim().max(2000),
+    abstract: z.string().trim().max(5000).optional(),
     source: z.enum(["manual", "openalex"]).default("manual"),
   })
   .strict();
@@ -117,9 +124,15 @@ export function snapshotCsv(snapshot) {
   }
   return "\uFEFF" + rows.map((r) => r.map(csvCell).join(";")).join("\r\n");
 }
-export function facultyRouter(pool, { fetcher = fetch } = {}) {
+export function facultyRouter(pool, { fetcher = fetch, research = null } = {}) {
   const router = Router();
   const importing = new Set();
+  // Keeps the owner's search vector current. Failures (for example the local
+  // model being offline) never block saving the record itself.
+  const refreshResearch = (userId) =>
+    research
+      ? refreshResearchVector(pool, research, userId).catch(() => "unavailable")
+      : Promise.resolve("unavailable");
   router.use((req, res, next) =>
     req.user.role === "teacher"
       ? next()
@@ -300,22 +313,24 @@ export function facultyRouter(pool, { fetcher = fetch } = {}) {
   router.post("/publications", async (req, res) => {
     const v = publicationInput.parse(req.body);
     const { rows } = await pool.query(
-      "INSERT INTO publications(owner_id,title,year,doi,venue,authors,source) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *",
-      [req.user.id, v.title, v.year, v.doi, v.venue, v.authors, v.source],
+      "INSERT INTO publications(owner_id,title,year,doi,venue,authors,source,abstract) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *",
+      [req.user.id, v.title, v.year, v.doi, v.venue, v.authors, v.source, v.abstract ?? ""],
     );
     await recordAudit(pool, { actorId: req.user.id, action: "create", entity: "publication", entityId: rows[0].id });
+    await refreshResearch(req.user.id);
     res.status(201).json({ publication: rows[0] });
   });
   router.put("/publications/:id", async (req, res) => {
     const id = z.uuid().parse(req.params.id);
     const v = publicationInput.parse(req.body);
     const { rows } = await pool.query(
-      "UPDATE publications SET title=$3,year=$4,doi=$5,venue=$6,authors=$7 WHERE id=$1 AND owner_id=$2 RETURNING *",
-      [id, req.user.id, v.title, v.year, v.doi, v.venue, v.authors],
+      "UPDATE publications SET title=$3,year=$4,doi=$5,venue=$6,authors=$7,abstract=COALESCE($8,abstract) WHERE id=$1 AND owner_id=$2 RETURNING *",
+      [id, req.user.id, v.title, v.year, v.doi, v.venue, v.authors, v.abstract ?? null],
     );
     if (!rows.length)
       return res.status(404).json({ error: "Publication not found" });
     await recordAudit(pool, { actorId: req.user.id, action: "update", entity: "publication", entityId: id });
+    await refreshResearch(req.user.id);
     res.json({ publication: rows[0] });
   });
   router.post("/publications/import", async (req, res) => {
@@ -353,7 +368,53 @@ export function facultyRouter(pool, { fetcher = fetch } = {}) {
     if (!rows.length)
       return res.status(404).json({ error: "Publication not found" });
     await recordAudit(pool, { actorId: req.user.id, action: "delete", entity: "publication", entityId: rows[0].id });
+    await refreshResearch(req.user.id);
     res.status(204).end();
+  });
+  // Research interests, expert search and the co-author graph. Experts are only
+  // shown when their owner granted 'expert_search'. Embeddings stay on the local
+  // model; this route never calls a cloud provider.
+  router.get("/research", async (req, res) => {
+    const { rows: [profile] } = await pool.query(
+      "SELECT research_interests FROM faculty_profiles WHERE user_id=$1",
+      [req.user.id],
+    );
+    const { rows: [grant] } = await pool.query(
+      "SELECT granted FROM data_access WHERE owner_id=$1 AND scope=$2",
+      [req.user.id, EXPERT_SCOPE],
+    );
+    res.json({
+      interests: profile?.research_interests ?? "",
+      expertSearch: Boolean(grant?.granted),
+      embeddings: Boolean(research),
+    });
+  });
+  router.put("/research", async (req, res) => {
+    const v = z.object({ interests: z.string().trim().max(1000) }).strict().parse(req.body);
+    await pool.query(
+      `INSERT INTO faculty_profiles(user_id,research_interests) VALUES($1,$2)
+       ON CONFLICT(user_id) DO UPDATE SET research_interests=EXCLUDED.research_interests, updated_at=now()`,
+      [req.user.id, v.interests],
+    );
+    const index = await refreshResearch(req.user.id);
+    res.json({ interests: v.interests, index });
+  });
+  router.get("/experts", async (req, res) => {
+    const q = z.string().trim().min(3).max(300).parse(req.query.q ?? "");
+    const unavailable = { error: "Expert search needs the local AI model, which is not available right now." };
+    if (!research) return res.status(503).json(unavailable);
+    try {
+      res.json({ experts: await searchExperts(pool, research, req.user.id, q) });
+    } catch {
+      res.status(503).json(unavailable);
+    }
+  });
+  router.get("/coauthors", async (req, res) => {
+    const { rows } = await pool.query(
+      "SELECT authors FROM publications WHERE owner_id=$1 AND verification_status<>'rejected' AND authors<>''",
+      [req.user.id],
+    );
+    res.json(buildCoauthorGraph(rows));
   });
   // Spellings of the teacher's own name (Latin, Cyrillic, transliterations). The
   // list is for matching and review; nothing is merged or published from it.
