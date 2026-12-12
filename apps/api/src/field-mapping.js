@@ -75,6 +75,20 @@ export function reviewMappings(columns, proposals) {
   return out;
 }
 
+// Columns whose example values are personal or HR data. The header alone still
+// lets a model map the column, so only the example is withheld from cloud models.
+const HR_PRIVATE_COLUMN = /телефон|phone|тел\.|\btel\b|mobile|e-?mail|почт|иин|\biin\b|ставк|fraction|приема|приёма|hire|start date|кафедр|department|должност|position|зарплат|salary|оклад|адрес|address|рожд|birth/i;
+
+export function columnPromptText(columns, samples = {}, { minimise = false } = {}) {
+  return columns
+    .map((c) => {
+      const example = samples[c];
+      if (!example || (minimise && (PRIVATE_COLUMN.test(c) || HR_PRIVATE_COLUMN.test(c)))) return c;
+      return `${c} (example: ${example})`;
+    })
+    .join("\n");
+}
+
 export function fieldMappingRouter({ pool, ai, roles = roleModels() }) {
   const router = Router();
   const body = z.object({
@@ -86,7 +100,8 @@ export function fieldMappingRouter({ pool, ai, roles = roleModels() }) {
   // Proposes mappings only; nothing is written to the profile.
   router.post("/propose", async (req, res) => {
     const input = body.parse(req.body);
-    const sampleText = input.columns.map((c) => `${c}${input.samples?.[c] ? ` (example: ${input.samples[c]})` : ""}`).join("\n");
+    // Cloud gets headers and examples for non-private columns only; local models get everything.
+    const frame = (text) => `ALLOWED TARGETS: ${ALLOWED_TARGETS.join(", ")}\n--- COLUMNS START ---\n${text}\n--- COLUMNS END ---`;
     let picked;
     try {
       picked = await ai.jsonAuto({
@@ -95,7 +110,8 @@ export function fieldMappingRouter({ pool, ai, roles = roleModels() }) {
         localModel: roles.autofill.local,
         localFallback: roles.autofill.localFallback,
         system: SYSTEM,
-        user: `ALLOWED TARGETS: ${ALLOWED_TARGETS.join(", ")}\n--- COLUMNS START ---\n${sampleText}\n--- COLUMNS END ---`,
+        user: frame(columnPromptText(input.columns, input.samples, { minimise: true })),
+        localUser: frame(columnPromptText(input.columns, input.samples)),
         schema: mappingSchema,
         maxTokens: 2048,
       });

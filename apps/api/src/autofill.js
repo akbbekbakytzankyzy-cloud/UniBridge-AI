@@ -9,6 +9,8 @@ import { sourceGroup, IMPORT_SOURCE_LABELS } from "./import-sources.js";
 
 // Fields the model may suggest. Contact and private HR fields are excluded.
 const SUGGESTABLE = ["name_latin", "department", "position", "degree", "degree_field", "academic_title", "orcid", "openalex_id"];
+// Private HR and contact keys. Local models may read them; cloud models never do.
+const PRIVATE_HR_KEYS = ["phone", "email", "department", "position", "employment_fraction", "hire_date", "iin"];
 
 // Sources the owner can tick. "import:<group>" uses accepted snapshots from that platform.
 export const AUTOFILL_SOURCES = [
@@ -114,25 +116,36 @@ export function autofillRouter({ pool, ai, roles = roleModels() }) {
       pool.query("SELECT id,source_url,origin,title,content FROM browser_imports WHERE user_id=$1 AND status='accepted' ORDER BY created_at DESC LIMIT 30", [userId]),
     ]);
     const details = profile?.details || {};
+    // `lines` is complete (local models); `cloudLines` drops private HR and contact draft fields.
     const lines = [];
+    const cloudLines = [];
+    const add = (text) => {
+      lines.push(text);
+      cloudLines.push(text);
+    };
     if (want.has("profile_ids")) {
-      if (details.orcid) lines.push(`[ORCID] orcid: ${details.orcid}`);
-      if (details.openalex_id) lines.push(`[OPENALEX] openalex_id: ${details.openalex_id}`);
+      if (details.orcid) add(`[ORCID] orcid: ${details.orcid}`);
+      if (details.openalex_id) add(`[OPENALEX] openalex_id: ${details.openalex_id}`);
     }
     if (want.has("publications"))
-      pubs.forEach((p, i) => lines.push(`[P${i + 1}] publication: ${p.title} (${p.year ?? "no year"}) ${p.venue || ""} ${p.doi ? "DOI " + p.doi : ""}`));
+      pubs.forEach((p, i) => add(`[P${i + 1}] publication: ${p.title} (${p.year ?? "no year"}) ${p.venue || ""} ${p.doi ? "DOI " + p.doi : ""}`));
     if (want.has("drafts"))
-      drafts.forEach((d, i) => lines.push(`[D${i + 1}] ${Object.entries(d.data).map(([k, v]) => `${k}: ${v}`).join("; ")}`));
+      drafts.forEach((d, i) => {
+        const entries = Object.entries(d.data);
+        lines.push(`[D${i + 1}] ${entries.map(([k, v]) => `${k}: ${v}`).join("; ")}`);
+        const safe = entries.filter(([k]) => !PRIVATE_HR_KEYS.includes(k));
+        if (safe.length) cloudLines.push(`[D${i + 1}] ${safe.map(([k, v]) => `${k}: ${v}`).join("; ")}`);
+      });
     let n = 0;
     for (const i of imports) {
       const key = `import:${sourceGroup(i.source_url, i.origin)}`;
       if (!want.has(key)) continue;
       n++;
       // A snapshot is cut to 4000 characters so one page cannot fill the whole context.
-      lines.push(`[I${n}] ${sourceName(key)} snapshot "${i.title || i.source_url}": ${i.content.slice(0, 4000)}`);
+      add(`[I${n}] ${sourceName(key)} snapshot "${i.title || i.source_url}": ${i.content.slice(0, 4000)}`);
     }
     const empty = SUGGESTABLE.filter((f) => !details[f] || details[f] === "");
-    return { details, empty, confirmed: lines.join("\n") };
+    return { details, empty, confirmed: lines.join("\n"), confirmedCloud: cloudLines.join("\n") };
   }
 
   router.post("/profile/suggest", async (req, res) => {
@@ -156,7 +169,9 @@ export function autofillRouter({ pool, ai, roles = roleModels() }) {
       await recordLookup(req.user.id, {}, [], "not_found");
       return res.json({ suggestions: [], note: "The chosen sources have no data yet. Accept an import or confirm a record first." });
     }
-    const user = `EMPTY FIELDS: ${empty.join(", ")}\n--- CONFIRMED DATA START ---\n${confirmed}\n--- CONFIRMED DATA END ---`;
+    // Cloud gets the minimised context; local models (and the local fallback) get the complete one.
+    const frame = (data) => `EMPTY FIELDS: ${empty.join(", ")}\n--- CONFIRMED DATA START ---\n${data}\n--- CONFIRMED DATA END ---`;
+    const cloudData = [gathered.confirmedCloud, input.sourceText ? `[TEXT] ${input.sourceText}` : ""].filter(Boolean).join("\n");
     let picked;
     try {
       picked = await ai.jsonAuto({
@@ -165,7 +180,8 @@ export function autofillRouter({ pool, ai, roles = roleModels() }) {
         localModel: roles.autofill.local,
         localFallback: roles.autofill.localFallback,
         system: SYSTEM,
-        user,
+        user: frame(cloudData),
+        localUser: frame(confirmed),
         schema: suggestionSchema,
         maxTokens: 1024,
       });

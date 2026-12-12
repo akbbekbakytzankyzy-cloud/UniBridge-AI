@@ -7,9 +7,11 @@ export class AIUnavailableError extends Error {}
 // Provider is chosen by the server, not by the owner. Cloud is tried first when
 // the server has a key and the owner agreed to send this data; local models
 // answer when cloud is not allowed or fails. Returns the answer and what served it.
+// `localUser`, when given, replaces `user` for local attempts only: it may hold
+// private fields that must not leave the server, while `user` is the minimised text.
 export async function runAutomatic(
   json,
-  { cloudAvailable, cloudConsent = false, cloudModel, localModel, localFallback, signal, ...rest },
+  { cloudAvailable, cloudConsent = false, cloudModel, localModel, localFallback, signal, localUser, ...rest },
 ) {
   const attempts = [];
   if (cloudAvailable && cloudConsent === true && cloudModel) attempts.push({ provider: "cloud", model: cloudModel });
@@ -19,7 +21,8 @@ export async function runAutomatic(
   let lastError;
   for (const attempt of attempts) {
     try {
-      const result = await json({ ...rest, ...attempt, signal });
+      const override = attempt.provider === "local" && localUser !== undefined ? { user: localUser } : {};
+      const result = await json({ ...rest, ...override, ...attempt, signal });
       return { result, ...attempt };
     } catch (error) {
       if (signal?.aborted) throw error;

@@ -52,4 +52,10 @@ Background jobs (data reading, autofill, field mapping, embeddings) call models 
 `apps/api/src/ai-client.js`, which asks for JSON matching a schema and validates the result
 on the server.
 
+Data minimisation for background jobs: the cloud model receives the smallest useful text.
+Autofill leaves private HR and contact draft fields (phone, e-mail, department, position,
+employment fraction, hire date, IIN) out of its context, and field mapping sends column
+headers without example values for private columns. Local models and the local fallback
+receive the complete text, because they run on this server. Embeddings always stay local.
+
 Verified model reference: https://openrouter.ai/anthropic/claude-haiku-5.5
