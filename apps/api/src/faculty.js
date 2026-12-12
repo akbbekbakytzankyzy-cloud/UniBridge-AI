@@ -5,6 +5,7 @@ import { z } from "zod";
 import { importPublications } from "./scholarly.js";
 import { discoverOpenAlex, fetchOpenAlexWorkById } from "./scholarly-discovery.js";
 import { publicationResourcesRouter } from "./publication-resources.js";
+import { recordAudit, listAudit } from "./audit.js";
 export const profileSchema = JSON.parse(
   readFileSync(
     new URL("../../../schema/profile_schema.json", import.meta.url),
@@ -65,6 +66,13 @@ const publicationInput = z
     source: z.enum(["manual", "openalex"]).default("manual"),
   })
   .strict();
+// Comparison keys for duplicate checks. Stored DOIs are already lower-case.
+function normalizeTitle(value) {
+  return String(value || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+function normalizeDoi(value) {
+  return String(value || "").trim().toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, "");
+}
 const discoveryInput = z.discriminatedUnion("searchBy", [
   z.object({
     searchBy: z.literal("name"),
@@ -173,6 +181,36 @@ export function facultyRouter(pool, { fetcher = fetch } = {}) {
     );
     res.json({ publications: rows });
   });
+  // Advisory check before a manual save: same DOI, or same title (case and
+  // punctuation ignored) with a compatible year. POST /publications is unchanged;
+  // the teacher decides whether to save anyway.
+  router.get("/publications/similar", async (req, res) => {
+    const q = z
+      .object({
+        title: z.string().trim().max(500).default(""),
+        doi: z.string().trim().max(300).default(""),
+        year: z.string().trim().max(4).default(""),
+      })
+      .parse(req.query);
+    const title = normalizeTitle(q.title);
+    const doi = normalizeDoi(q.doi);
+    const year = Number.parseInt(q.year, 10) || null;
+    if (!title && !doi) return res.json({ similar: [] });
+    const { rows } = await pool.query(
+      "SELECT id,title,year,doi,verification_status FROM publications WHERE owner_id=$1 ORDER BY year DESC NULLS LAST,created_at DESC LIMIT 2000",
+      [req.user.id],
+    );
+    const similar = rows
+      .filter(
+        (p) =>
+          (doi && normalizeDoi(p.doi) === doi) ||
+          (title &&
+            normalizeTitle(p.title) === title &&
+            (!year || !p.year || p.year === year)),
+      )
+      .slice(0, 5);
+    res.json({ similar });
+  });
   // Explicit, read-only discovery. A name first resolves possible authors;
   // the user then picks an author ID (or supplies an ORCID) to see works.
   router.post("/publications/discover", rateLimit({
@@ -265,6 +303,7 @@ export function facultyRouter(pool, { fetcher = fetch } = {}) {
       "INSERT INTO publications(owner_id,title,year,doi,venue,authors,source) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *",
       [req.user.id, v.title, v.year, v.doi, v.venue, v.authors, v.source],
     );
+    await recordAudit(pool, { actorId: req.user.id, action: "create", entity: "publication", entityId: rows[0].id });
     res.status(201).json({ publication: rows[0] });
   });
   router.put("/publications/:id", async (req, res) => {
@@ -276,6 +315,7 @@ export function facultyRouter(pool, { fetcher = fetch } = {}) {
     );
     if (!rows.length)
       return res.status(404).json({ error: "Publication not found" });
+    await recordAudit(pool, { actorId: req.user.id, action: "update", entity: "publication", entityId: id });
     res.json({ publication: rows[0] });
   });
   router.post("/publications/import", async (req, res) => {
@@ -312,7 +352,49 @@ export function facultyRouter(pool, { fetcher = fetch } = {}) {
     );
     if (!rows.length)
       return res.status(404).json({ error: "Publication not found" });
+    await recordAudit(pool, { actorId: req.user.id, action: "delete", entity: "publication", entityId: rows[0].id });
     res.status(204).end();
+  });
+  // Spellings of the teacher's own name (Latin, Cyrillic, transliterations). The
+  // list is for matching and review; nothing is merged or published from it.
+  router.get("/name-variants", async (req, res) => {
+    const { rows } = await pool.query(
+      "SELECT id,variant FROM faculty_name_variants WHERE owner_id=$1 ORDER BY lower(variant)",
+      [req.user.id],
+    );
+    res.json({ variants: rows });
+  });
+  router.post("/name-variants", async (req, res) => {
+    const v = z.object({ variant: z.string().trim().min(1).max(200) }).strict().parse(req.body);
+    let row;
+    try {
+      ({ rows: [row] } = await pool.query(
+        "INSERT INTO faculty_name_variants(owner_id,variant) VALUES($1,$2) RETURNING id,variant",
+        [req.user.id, v.variant],
+      ));
+    } catch (error) {
+      if (error.code === "23505")
+        return res.status(409).json({ error: "This spelling is already saved." });
+      throw error;
+    }
+    await recordAudit(pool, { actorId: req.user.id, action: "create", entity: "name_variant", entityId: row.id });
+    res.status(201).json({ variant: row });
+  });
+  router.delete("/name-variants/:id", async (req, res) => {
+    const id = z.uuid().parse(req.params.id);
+    const { rows } = await pool.query(
+      "DELETE FROM faculty_name_variants WHERE id=$1 AND owner_id=$2 RETURNING id",
+      [id, req.user.id],
+    );
+    if (!rows.length)
+      return res.status(404).json({ error: "Name spelling not found" });
+    await recordAudit(pool, { actorId: req.user.id, action: "delete", entity: "name_variant", entityId: id });
+    res.status(204).end();
+  });
+  // The teacher's own change journal, newest first.
+  router.get("/audit", async (req, res) => {
+    const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 1), 200);
+    res.json({ events: await listAudit(pool, req.user.id, limit) });
   });
   router.get("/exports", async (req, res) => {
     const { rows } = await pool.query(

@@ -131,6 +131,30 @@ test("faculty profiles, private exports and publication ownership", async (t) =>
   const pub = (await r.json()).publication;
   assert.equal(pub.verification_status, "unverified");
   assert.equal(pub.doi, "10.1234/test");
+  // Advisory duplicate check: DOI, title ignoring case and punctuation, owner scope.
+  const similarPath = (params) => "/faculty/publications/similar?" + new URLSearchParams(params).toString();
+  const similarFor = async (params, cookie) => (await (await request(similarPath(params), cookie)).json()).similar;
+  assert.deepEqual((await similarFor({ title: "", doi: "https://doi.org/10.1234/Test", year: "" }, teacher)).map((p) => p.id), [pub.id]);
+  assert.deepEqual((await similarFor({ title: "HYPERLINK, unsafe!", doi: "", year: "2024" }, teacher)).map((p) => p.id), [pub.id]);
+  assert.deepEqual(await similarFor({ title: "HYPERLINK unsafe", doi: "", year: "2019" }, teacher), []);
+  assert.deepEqual(await similarFor({ title: "HYPERLINK unsafe", doi: "", year: "2024" }, other), []);
+  assert.deepEqual(await similarFor({ title: "", doi: "", year: "2024" }, teacher), []);
+  // Name spellings: trimmed, unique per owner, invisible and undeletable for others.
+  const created = await request("/faculty/name-variants", teacher, { variant: "  Myngbay  " });
+  assert.equal(created.status, 201);
+  const nameVariant = (await created.json()).variant;
+  assert.equal(nameVariant.variant, "Myngbay");
+  assert.equal((await request("/faculty/name-variants", teacher, { variant: "Myngbay" })).status, 409);
+  assert.equal((await request("/faculty/name-variants", teacher, { variant: "   " })).status, 400);
+  assert.deepEqual((await (await request("/faculty/name-variants", other)).json()).variants, []);
+  assert.equal((await request(`/faculty/name-variants/${nameVariant.id}`, other, undefined, "DELETE")).status, 404);
+  assert.equal((await request(`/faculty/name-variants/${nameVariant.id}`, teacher, undefined, "DELETE")).status, 204);
+  assert.deepEqual((await (await request("/faculty/name-variants", teacher)).json()).variants, []);
+  // Journal: each teacher sees only their own changes.
+  const journal = (await (await request("/faculty/audit", teacher)).json()).events;
+  assert.ok(journal.some((e) => e.entity === "publication" && e.action === "create" && e.entity_id === pub.id));
+  assert.ok(journal.some((e) => e.entity === "name_variant" && e.action === "delete" && e.entity_id === nameVariant.id));
+  assert.deepEqual((await (await request("/faculty/audit", other)).json()).events, []);
   const resources = `/faculty/publications/${pub.id}/resources`;
   assert.equal((await request(resources, other)).status, 404);
   assert.equal((await request(resources + "/link", other, { url: "https://example.org/paper" })).status, 404);

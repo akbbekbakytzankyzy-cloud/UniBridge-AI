@@ -1751,6 +1751,36 @@ for (const [key, ru, kk] of courseFileTranslations) {
   messages.kk[key] = kk;
 }
 
+// duplicatePublicationTranslations
+const duplicatePublicationTranslations = [
+  ["This may already be in your list:", "Возможно, такая публикация уже есть в вашем списке:", "Бұл жарияланым тізімде бар болуы мүмкін:"],
+  ["Add anyway", "Всё равно добавить", "Бәрібір қосу"],
+];
+for (const [key, ru, kk] of duplicatePublicationTranslations) {
+  messages.ru[key] = ru;
+  messages.kk[key] = kk;
+}
+
+// nameVariantsAndLogTranslations
+const nameVariantsAndLogTranslations = [
+  ["Spellings of my name", "Варианты написания моего ФИО", "Менің аты-жөнімнің жазылу нұсқалары"],
+  ["Add every spelling you use: Latin, Cyrillic, transliterations. It helps find your publications. Nothing is merged automatically.", "Добавьте все написания, которыми вы пользуетесь: латиницей, кириллицей, транслитерации. Это помогает находить ваши публикации. Ничего не объединяется автоматически.", "Пайдаланатын барлық жазылу нұсқаларын қосыңыз: латын әрпімен, кирилицамен, транслитерациямен. Бұл жарияланымдарыңызды табуға көмектеседі. Ештеңе автоматты түрде біріктірілмейді."],
+  ["No spellings saved yet.", "Пока нет ни одного варианта.", "Әзірге бірде-бір нұсқа сақталмаған."],
+  ["New spelling", "Новый вариант", "Жаңа нұсқа"],
+  ["Add spelling", "Добавить вариант", "Нұсқаны қосу"],
+  ["Change log", "Журнал изменений", "Өзгерістер журналы"],
+  ["No changes yet.", "Изменений пока нет.", "Өзгерістер әзірге жоқ."],
+  ["Added", "Добавлено", "Қосылды"],
+  ["Changed", "Изменено", "Өзгертілді"],
+  ["Removed", "Удалено", "Жойылды"],
+  ["publication", "публикация", "жарияланым"],
+  ["name spelling", "вариант написания ФИО", "аты-жөннің нұсқасы"],
+];
+for (const [key, ru, kk] of nameVariantsAndLogTranslations) {
+  messages.ru[key] = ru;
+  messages.kk[key] = kk;
+}
+
 const LocaleContext = createContext(null);
 
 function initialLanguage() {

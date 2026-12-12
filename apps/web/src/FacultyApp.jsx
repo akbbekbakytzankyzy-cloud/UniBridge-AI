@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import AutofillButton from "./AutofillDialog.jsx";
 import ScholarlyDiscovery from "./ScholarlyDiscovery.jsx";
 import PublicationResources from "./PublicationResources.jsx";
+import NameVariants from "./NameVariants.jsx";
+import ActivityLog from "./ActivityLog.jsx";
 import { useI18n } from "./i18n.jsx";
 // Publication sources that came from an import (green in the list); "manual" is not.
 const IMPORTED_SOURCES = ["orcid", "openalex", "doi", "file", "du"];
@@ -51,6 +53,11 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
     [dirty, setDirty] = useState(false),
     [imported, setImported] = useState({});
   const [editingPub, setEditingPub] = useState(null);
+  // Bumped after a name spelling changes so the change log reloads.
+  const [journalVersion, setJournalVersion] = useState(0);
+  // Possible duplicates found before a manual save; the teacher confirms or cancels.
+  const [similarPubs, setSimilarPubs] = useState([]);
+  const skipDuplicateCheck = useRef(false);
   // Green marks: profile fields that still hold what an accepted import brought in.
   useEffect(() => {
     if (!profile) return;
@@ -262,6 +269,12 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
               </form>
             </>
           )}
+          {tab === "My profile" && (
+            <>
+              <NameVariants onChanged={() => setJournalVersion((v) => v + 1)} />
+              <ActivityLog key={journalVersion} />
+            </>
+          )}
           {tab === "Publications" && (
             <>
               <h1>{t("Publications")}</h1>
@@ -276,6 +289,20 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                 <h2>{t("Add a publication")}</h2>
                 <form
                   onSubmit={submit(async (v, f) => {
+                    if (!skipDuplicateCheck.current) {
+                      const query = new URLSearchParams({
+                        title: v.title || "",
+                        doi: v.doi || "",
+                        year: v.year || "",
+                      });
+                      const { similar } = await api("/faculty/publications/similar?" + query);
+                      if (similar.length) {
+                        setSimilarPubs(similar);
+                        return;
+                      }
+                    }
+                    skipDuplicateCheck.current = false;
+                    setSimilarPubs([]);
                     await api("/faculty/publications", {
                       ...v,
                       year: v.year ? Number(v.year) : null,
@@ -319,6 +346,41 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                         </label>
                       ))}
                     </div>
+                    {similarPubs.length > 0 && (
+                      <div className="muted" role="alert">
+                        <p>{t("This may already be in your list:")}</p>
+                        <ul>
+                          {similarPubs.map((p) => (
+                            <li key={p.id}>
+                              {p.title}
+                              {p.year ? ` (${p.year})` : ""}
+                            </li>
+                          ))}
+                        </ul>
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={(e) => {
+                            const form = e.currentTarget.form;
+                            if (!form.reportValidity()) return;
+                            skipDuplicateCheck.current = true;
+                            form.requestSubmit();
+                          }}
+                        >
+                          {t("Add anyway")}
+                        </button>{" "}
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => {
+                            skipDuplicateCheck.current = false;
+                            setSimilarPubs([]);
+                          }}
+                        >
+                          {t("Cancel")}
+                        </button>
+                      </div>
+                    )}
                     <button>{t("Add publication")}</button>
                   </fieldset>
                 </form>

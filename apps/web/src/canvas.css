@@ -2631,3 +2631,8 @@ label.inline-check + small.muted {
   max-width: 68ch;
   line-height: 1.6;
 }
+
+/* Name spellings form on the profile: one row, the button aligned with the field. */
+.name-variant-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 12px; }
+.name-variant-form label { flex: 1 1 260px; }
+.name-variant-form button { min-height: 40px; }
