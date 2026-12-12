@@ -1,13 +1,17 @@
 import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
 import { Icon } from "./icons.jsx";
+import { Skeleton, useNoticeToast } from "./ui.jsx";
+import { useI18n } from "./i18n.jsx";
 export default function Courses({ user, onCount }) {
+  const { t } = useI18n();
   const [courses, setCourses] = useState([]),
     [selected, setSelected] = useState(null),
     [docs, setDocs] = useState([]),
     [query, setQuery] = useState(""),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
+    _toast = useNoticeToast(notice),
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true);
   async function refresh() {
@@ -74,30 +78,24 @@ export default function Courses({ user, onCount }) {
           {error}
         </p>
       )}
-      {notice && (
-        <p className="notice" role="status">
-          {notice}
-        </p>
-      )}
       {!selected ? (
         <>
           <div className="page-heading">
             <div>
-              <p className="eyebrow">ACADEMICS</p>
+              <p className="eyebrow">{t("ACADEMICS")}</p>
               <h1>
                 {user.role === "teacher" ? "Teaching courses" : "My courses"}
               </h1>
               <p>
-                Course spaces and learning materials available to your account.
+                {t("Course spaces and learning materials available to your account.")}
               </p>
             </div>
           </div>
           <div className="source-note">
-            <span className="status-dot" /> Courses and materials managed in
-            UniBridgeAI.
+            <span className="status-dot" /> {t("Courses and materials managed in UniBridgeAI.")}
           </div>
           {loading ? (
-            <p className="empty">Loading courses…</p>
+            <Skeleton lines={3} label="Loading courses" />
           ) : courses.length ? (
             <div className="cards course-list">
               {courses.map((c, i) => (
@@ -114,7 +112,7 @@ export default function Courses({ user, onCount }) {
                     <h3>{c.title}</h3>
                     <p>{c.teacher_name}</p>
                     <span>
-                      Open course <Icon name="arrow" size={16} />
+                      {t("Open course")} <Icon name="arrow" size={16} />
                     </span>
                   </div>
                 </button>
@@ -123,7 +121,7 @@ export default function Courses({ user, onCount }) {
           ) : (
             <section className="empty-state">
               <Icon name="courses" size={36} />
-              <h3>No courses assigned yet</h3>
+              <h3>{t("No courses assigned yet")}</h3>
               <p>
                 {user.role === "teacher"
                   ? "Create a course to start building your teaching workspace."
@@ -133,37 +131,37 @@ export default function Courses({ user, onCount }) {
           )}
           {user.role === "teacher" && (
             <section className="panel">
-              <h2>Create a course</h2>
+              <h2>{t("Create a course")}</h2>
               <form
                 className="inline"
                 onSubmit={submit(async (v, f) => {
                   await api("/courses", v);
                   await refresh();
                   f.reset();
-                  setNotice("Course created.");
+                  setNotice(t("Course created."));
                 })}
               >
                 <label>
-                  Course code
+                  {t("Course code")}
                   <input
                     name="code"
                     minLength={2}
                     maxLength={30}
                     required
-                    placeholder="e.g. AI-101"
+                    placeholder={t("e.g. AI-101")}
                   />
                 </label>
                 <label>
-                  Course name
+                  {t("Course name")}
                   <input
                     name="title"
                     minLength={2}
                     maxLength={150}
                     required
-                    placeholder="Course title"
+                    placeholder={t("Course title")}
                   />
                 </label>
-                <button disabled={busy}>Create course</button>
+                <button disabled={busy}>{t("Create course")}</button>
               </form>
             </section>
           )}
@@ -175,7 +173,7 @@ export default function Courses({ user, onCount }) {
             disabled={busy}
             onClick={() => setSelected(null)}
           >
-            ← All courses
+            {t("← All courses")}
           </button>
           <div className="page-heading">
             <div>
@@ -201,21 +199,21 @@ export default function Courses({ user, onCount }) {
               }}
             >
               <label>
-                Find course material
+                {t("Find course material")}
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   maxLength={200}
-                  placeholder="Search by keyword"
+                  placeholder={t("Search by keyword")}
                 />
               </label>
-              <button disabled={busy}>Search</button>
+              <button disabled={busy}>{t("Search")}</button>
             </form>
           </section>
           {docs.length ? (
             docs.map((d) => (
               <article className="panel" key={d.id}>
-                <span className="tag">Learning material</span>
+                <span className="tag">{t("Learning material")}</span>
                 <h3>{d.title}</h3>
                 <p className="document">{d.content}</p>
               </article>
@@ -223,14 +221,14 @@ export default function Courses({ user, onCount }) {
           ) : (
             <section className="empty-state compact">
               <Icon name="records" />
-              <h3>No materials found</h3>
-              <p>Published course materials will appear here.</p>
+              <h3>{t("No materials found")}</h3>
+              <p>{t("Published course materials will appear here.")}</p>
             </section>
           )}
           {user.role === "teacher" && (
             <div className="two-column">
               <section className="panel">
-                <h2>Add learning material</h2>
+                <h2>{t("Add learning material")}</h2>
                 <form
                   onSubmit={submit(async (v, f) => {
                     await api(`/courses/${selected.id}/documents`, v);
@@ -240,15 +238,27 @@ export default function Courses({ user, onCount }) {
                     );
                     setQuery("");
                     f.reset();
-                    setNotice("Material published.");
+                    setNotice(t("Material published."));
                   })}
                 >
                   <label>
-                    Title
+                    {t("Title")}
                     <input name="title" required maxLength={200} />
                   </label>
                   <label>
-                    Content
+                    {t("Load a text file (.txt or .md)")}
+                    <input
+                      type="file"
+                      accept=".txt,.md,text/plain,text/markdown"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        e.target.form.elements.content.value = (await file.text()).slice(0, 100000);
+                      }}
+                    />
+                  </label>
+                  <label>
+                    {t("Content")}
                     <textarea
                       name="content"
                       required
@@ -256,24 +266,7 @@ export default function Courses({ user, onCount }) {
                       maxLength={100000}
                     />
                   </label>
-                  <button disabled={busy}>Publish material</button>
-                </form>
-              </section>
-              <section className="panel">
-                <h2>Enroll a student</h2>
-                <p>Use an existing UniBridgeAI student account.</p>
-                <form
-                  onSubmit={submit(async (v, f) => {
-                    await api(`/courses/${selected.id}/enrollments`, v);
-                    f.reset();
-                    setNotice("Student enrolled.");
-                  })}
-                >
-                  <label>
-                    Student email
-                    <input name="email" type="email" required />
-                  </label>
-                  <button disabled={busy}>Enroll student</button>
+                  <button disabled={busy}>{t("Publish material")}</button>
                 </form>
               </section>
             </div>

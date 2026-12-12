@@ -8,13 +8,17 @@
     "migrate": "node src/migrate.js",
     "user:create": "node src/create-user.js",
     "test": "node --test test/*.test.js",
-    "local": "node src/local.js"
+    "local": "node src/local.js",
+    "reset-password": "node src/reset-local-password.js"
   },
   "dependencies": {
     "dotenv": "^17.2.0",
+    "exceljs": "^4.4.0",
     "express": "^5.1.0",
     "express-rate-limit": "^8.0.0",
     "helmet": "^8.1.0",
+    "mammoth": "^1.13.0",
+    "pdfjs-dist": "^6.5.438",
     "pg": "^8.16.0",
     "zod": "^4.0.0"
   },

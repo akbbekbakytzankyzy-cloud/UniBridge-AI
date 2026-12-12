@@ -1,6 +1,14 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { Icon } from "./icons.jsx";
+import { Skeleton, useNoticeToast } from "./ui.jsx";
+import { useI18n } from "./i18n.jsx";
+import WeekCalendar from "./WeekCalendar.jsx";
+import {
+  GradeEditor,
+  TimetableEditor,
+  useGradeActions,
+} from "./TeachingTools.jsx";
 export function EmptyState({ icon = "records", title, description, action }) {
   return (
     <section className="empty-state">
@@ -39,11 +47,24 @@ function monday() {
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
   return dateString(d);
 }
-export function Timetable() {
+export function Timetable({ user, navigate }) {
+  const { t } = useI18n();
+  const teacher = user?.role === "teacher";
   const [from, setFrom] = useState(monday),
     [events, setEvents] = useState([]),
     [error, setError] = useState(""),
-    [loading, setLoading] = useState(true);
+    [loading, setLoading] = useState(true),
+    [reload, setReload] = useState(0),
+    [creating, setCreating] = useState(false);
+  async function removeEvent(e) {
+    if (!window.confirm(`Remove “${e.title}” from the timetable?`)) return;
+    try {
+      await api(`/portal/teaching/timetable/${e.id}`, undefined, "DELETE");
+      setEvents((list) => list.filter((x) => x.id !== e.id));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
   const days = Array.from(
     { length: 7 },
     (_, i) => new Date(Date.parse(from) + i * 86400000),
@@ -67,111 +88,71 @@ export function Timetable() {
     return () => {
       active = false;
     };
-  }, [from]);
+  }, [from, reload]);
   return (
-    <>
+    <div className="timetable-page">
       <PageHeading
-        title="Timetable"
+        title={t("Timetable")}
         eyebrow="ACADEMICS"
-        description="Your weekly teaching and learning schedule."
+        description={
+          teacher
+            ? "Schedule classes for your courses. Enrolled students see them in their timetable."
+            : "Your weekly teaching and learning schedule."
+        }
       />
-      <div className="panel calendar-panel">
-        <div className="section-heading">
-          <h2>
-            {days[0].toLocaleDateString("en-GB", {
-              day: "numeric",
-              month: "long",
-            })}{" "}
-            –{" "}
-            {days[6].toLocaleDateString("en-GB", {
-              day: "numeric",
-              month: "long",
-              year: "numeric",
-            })}
-          </h2>
-          <div className="button-group">
-            <button
-              className="secondary"
-              aria-label="Previous week"
-              onClick={() =>
-                setFrom(dateString(Date.parse(from) - 7 * 86400000))
-              }
-            >
-              ←
-            </button>
-            <button className="secondary" onClick={() => setFrom(monday())}>
-              This week
-            </button>
-            <button
-              className="secondary"
-              aria-label="Next week"
-              onClick={() =>
-                setFrom(dateString(Date.parse(from) + 7 * 86400000))
-              }
-            >
-              →
-            </button>
-          </div>
-        </div>
-        <div className="week-strip">
-          {days.map((d) => (
-            <div
-              key={d.toISOString()}
-              className={
-                dateString(d) === dateString(new Date()) ? "today" : ""
-              }
-            >
-              <small>
-                {d.toLocaleDateString("en-GB", {
-                  weekday: "short",
-                  timeZone: "UTC",
-                })}
-              </small>
-              <strong>{d.getUTCDate()}</strong>
+      <WeekCalendar
+        from={from}
+        events={events}
+        loading={loading}
+        error={error}
+        teacher={teacher}
+        onNavigate={setFrom}
+        onRemove={removeEvent}
+        onNew={teacher ? () => setCreating(true) : undefined}
+      />
+      {creating && (
+        <div className="cal-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setCreating(false); }}>
+          <div className="cal-modal" role="dialog" aria-modal="true" aria-label={t("New class")}>
+            <div className="cal-modal-head">
+              <strong>{t("New class")}</strong>
+              <button type="button" className="text-button cal-btn" aria-label={t("Close")} onClick={() => setCreating(false)}>×</button>
             </div>
-          ))}
-        </div>
-        {error ? (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        ) : loading ? (
-          <p className="empty">Loading schedule…</p>
-        ) : events.length ? (
-          <div className="event-list">
-            {events.map((e) => (
-              <article key={e.id}>
-                <div className="event-time">
-                  {new Date(e.starts_at).toLocaleString("en-GB", {
-                    weekday: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </div>
-                <div>
-                  <h3>{e.title}</h3>
-                  <p>
-                    {e.code} · {e.session_type} ·{" "}
-                    {e.room || "Room not assigned"}
-                  </p>
-                </div>
-              </article>
-            ))}
+            <TimetableEditor
+              navigate={navigate}
+              defaultDate={from}
+              onCreated={(e) => {
+                setCreating(false);
+                const day = dateString(e.starts_at);
+                const weekStart = dateString(Date.parse(day) - ((new Date(day).getUTCDay() + 6) % 7) * 86400000);
+                if (weekStart === from) setReload((n) => n + 1);
+                else setFrom(weekStart);
+              }}
+            />
           </div>
-        ) : (
-          <EmptyState
-            icon="calendar"
-            title="No timetable entries for this week"
-            description="No classes have been scheduled in UniBridgeAI for these dates. Timetable editing is the next step."
-          />
-        )}
-      </div>
-    </>
+        </div>
+      )}
+    </div>
   );
 }
-export function AcademicRecords({ user }) {
+export function AcademicRecords({ user, navigate }) {
+  const { t } = useI18n();
+  const teacher = user.role === "teacher";
   const [records, setRecords] = useState(null),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [reload, setReload] = useState(0),
+    [editing, setEditing] = useState(null),
+    [query, setQuery] = useState(""),
+    [status, setStatus] = useState("all"),
+    [course, setCourse] = useState("all");
+  const refresh = () => setReload((n) => n + 1);
+  const gradeAction = useGradeActions(refresh, setError);
+  const courses = [...new Map((records || []).map((r) => [r.code, r.code + " — " + r.title])).entries()];
+  const visible = (records || []).filter(
+    (r) =>
+      (status === "all" || (status === "published") === Boolean(r.published_at)) &&
+      (course === "all" || r.code === course) &&
+      (!query.trim() || `${r.student_name} ${r.assessment}`.toLowerCase().includes(query.trim().toLowerCase())),
+  );
   useEffect(() => {
     let active = true;
     api("/portal/academic-records")
@@ -184,61 +165,149 @@ export function AcademicRecords({ user }) {
     return () => {
       active = false;
     };
-  }, [user.id]);
+  }, [user.id, reload]);
+  const average = (() => {
+    const scores = (records || [])
+      .filter((r) => r.score !== null && (teacher || r.published_at))
+      .map((r) => Number(r.score));
+    return scores.length
+      ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1)
+      : null;
+  })();
   return (
     <>
       <PageHeading
         eyebrow="ACADEMICS"
-        title={user.role === "teacher" ? "Gradebook" : "Academic record"}
+        title={teacher ? "Gradebook" : "Academic record"}
         description={
-          user.role === "teacher"
-            ? "Assessment records for your teaching courses."
+          teacher
+            ? "Enter grades for students in your courses. Students see a grade only after you publish it."
             : "Published assessment results associated with your account."
         }
       />
+      {teacher && <GradeEditor onSaved={refresh} editing={editing} navigate={navigate} />}
       <div className="source-note">
         UniBridgeAI assessment records. Official transcript certification is not
         implemented.
+        {average && (
+          <>
+            {" "}
+            {t("Average score:")} <strong>{average}</strong> / 100.
+          </>
+        )}
       </div>
       {error ? (
         <p role="alert" className="error">
           {error}
         </p>
       ) : records === null ? (
-        <p className="empty">Loading records…</p>
+        <Skeleton lines={4} label="Loading records" />
       ) : records.length ? (
+        <>
+        {teacher && (
+          <div className="grade-filters" role="search">
+            <input
+              type="search"
+              aria-label={t("Search students or assessments")}
+              placeholder={t("Search student or assessment")}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <select aria-label={t("Course")} value={course} onChange={(e) => setCourse(e.target.value)}>
+              <option value="all">{t("All courses")}</option>
+              {courses.map(([code, label]) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <select aria-label={t("Status")} value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="all">{t("All statuses")}</option>
+              <option value="published">{t("Published")}</option>
+              <option value="unpublished">{t("Not published")}</option>
+            </select>
+            <span className="muted grade-count">
+              {visible.length} {t("of")} {records.length}
+            </span>
+          </div>
+        )}
+        {!visible.length && <p className="muted">{t("No grades match these filters.")}</p>}
+        {visible.length > 0 && (
         <div className="panel table-scroll">
           <table>
             <thead>
               <tr>
-                <th>Course</th>
-                {user.role === "teacher" && <th>Student</th>}
-                <th>Assessment</th>
-                <th>Score / 100</th>
-                <th>Status</th>
+                <th>{t("Course")}</th>
+                {user.role === "teacher" && <th>{t("Student")}</th>}
+                <th>{t("Assessment")}</th>
+                <th>{t("Score / 100")}</th>
+                <th>{t("Feedback")}</th>
+                <th>{t("Status")}</th>
+                {teacher && <th>{t("Actions")}</th>}
               </tr>
             </thead>
             <tbody>
-              {records.map((r, i) => (
-                <tr key={i}>
+              {visible.map((r) => (
+                <tr key={`${r.course_id}-${r.student_id}-${r.assessment}`}>
                   <td>
                     <strong>{r.code}</strong>
                     <br />
                     {r.title}
                   </td>
-                  {user.role === "teacher" && <td>{r.student_name}</td>}
+                  {teacher && <td>{r.student_name}</td>}
                   <td>{r.assessment}</td>
                   <td>{r.score ?? "—"}</td>
-                  <td>{r.published_at ? "Published" : "Unpublished"}</td>
+                  <td>{r.feedback || "—"}</td>
+                  <td>
+                    <span className={r.published_at ? "status ok" : "status muted"}>
+                      {r.published_at ? "Published" : "Unpublished"}
+                    </span>
+                  </td>
+                  {teacher && (
+                    <td className="grade-actions">
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() =>
+                          gradeAction(r.published_at ? "unpublish" : "publish", r)
+                        }
+                      >
+                        {r.published_at ? "Unpublish" : "Publish"}
+                      </button>
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => {
+                          setEditing({ ...r });
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                      >
+                        {t("Edit")}
+                      </button>
+                      <button
+                        type="button"
+                        className="text-button danger"
+                        onClick={() => gradeAction("delete", r)}
+                      >
+                        {t("Delete")}
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        )}
+        </>
       ) : (
         <EmptyState
-          title="No assessment records yet"
-          description="Published assessments will appear here. Grade entry and programme-level GPA calculation are not implemented yet."
+          title={t("No assessment records yet")}
+          description={
+            teacher
+              ? "Use “Enter a grade” above to add the first result."
+              : "Your teachers have not published any results yet."
+          }
         />
       )}
     </>
@@ -267,10 +336,12 @@ const services = [
   },
 ];
 export function ServiceRequests() {
+  const { t } = useI18n();
   const [requests, setRequests] = useState([]),
     [selected, setSelected] = useState("transcript"),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
+    _toast = useNoticeToast(notice),
     [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
@@ -288,17 +359,12 @@ export function ServiceRequests() {
   return (
     <>
       <PageHeading
-        title="Services & requests"
+        title={t("Services & requests")}
         description="Keep your university service requests in one place."
       />
       {error && (
         <p role="alert" className="error">
           {error}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="notice">
-          {notice}
         </p>
       )}
       <div className="service-grid">
@@ -318,8 +384,7 @@ export function ServiceRequests() {
         <section className="panel">
           <h2>{services.find((s) => s.id === selected).name}</h2>
           <p>
-            Drafts are private to your account. University department submission
-            is not connected.
+            {t("Drafts are private to your account. University department submission is not connected.")}
           </p>
           <form
             onSubmit={async (e) => {
@@ -348,11 +413,11 @@ export function ServiceRequests() {
           >
             <fieldset disabled={busy}>
               <label>
-                Subject
+                {t("Subject")}
                 <input name="subject" required minLength={3} maxLength={160} />
               </label>
               <label>
-                Request details
+                {t("Request details")}
                 <textarea
                   name="description"
                   required
@@ -361,23 +426,23 @@ export function ServiceRequests() {
                   rows={4}
                 />
               </label>
-              <button>Save request draft</button>
+              <button>{t("Save request draft")}</button>
             </fieldset>
           </form>
         </section>
         <section className="panel">
-          <h2>My saved drafts</h2>
+          <h2>{t("My saved drafts")}</h2>
           {requests.length ? (
             requests.map((r) => (
               <article className="request-item" key={r.id}>
-                <span className="tag">Draft · not sent</span>
+                <span className="tag">{t("Draft · not sent")}</span>
                 <h3>{r.subject}</h3>
                 <p>{r.description}</p>
                 <small>{new Date(r.created_at).toLocaleDateString()}</small>
               </article>
             ))
           ) : (
-            <div className="muted padded">No request drafts saved yet.</div>
+            <div className="muted padded">{t("No request drafts saved yet.")}</div>
           )}
         </section>
       </div>
@@ -385,9 +450,11 @@ export function ServiceRequests() {
   );
 }
 export function StudentProfile({ user }) {
+  const { t } = useI18n();
   const [profile, setProfile] = useState(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
+    _toast = useNoticeToast(notice),
     [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
@@ -405,7 +472,7 @@ export function StudentProfile({ user }) {
   return (
     <>
       <PageHeading
-        title="My profile"
+        title={t("My profile")}
         description="Your account and contact information."
       />
       <section className="panel identity-panel">
@@ -413,7 +480,7 @@ export function StudentProfile({ user }) {
         <div>
           <h2>{user.name}</h2>
           <p>{user.email}</p>
-          <span className="tag">Student account</span>
+          <span className="tag">{t("Student account")}</span>
         </div>
       </section>
       {error && (
@@ -421,14 +488,9 @@ export function StudentProfile({ user }) {
           {error}
         </p>
       )}
-      {notice && (
-        <p role="status" className="notice">
-          {notice}
-        </p>
-      )}
       {profile && (
         <section className="panel">
-          <h2>Contact details</h2>
+          <h2>{t("Contact details")}</h2>
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -448,7 +510,7 @@ export function StudentProfile({ user }) {
                     )
                   ).profile,
                 );
-                setNotice("Contact details saved.");
+                setNotice(t("Contact details saved."));
               } catch (err) {
                 setError(err.message);
               } finally {
@@ -459,7 +521,7 @@ export function StudentProfile({ user }) {
             <fieldset disabled={busy}>
               <div className="field-grid">
                 <label>
-                  Preferred name
+                  {t("Preferred name")}
                   <input
                     value={profile.preferred_name}
                     maxLength={120}
@@ -469,7 +531,7 @@ export function StudentProfile({ user }) {
                   />
                 </label>
                 <label>
-                  Phone
+                  {t("Phone")}
                   <input
                     value={profile.phone}
                     maxLength={40}
@@ -479,39 +541,82 @@ export function StudentProfile({ user }) {
                   />
                 </label>
               </div>
-              <button>Save contact details</button>
+              <button>{t("Save contact details")}</button>
             </fieldset>
           </form>
         </section>
       )}
       <section className="panel">
-        <h2>Academic information</h2>
+        <h2>{t("Academic information")}</h2>
         <p>
-          Programme, group and year of study will appear after academic
-          enrollment is set up.
+          {t("Programme, group and year of study will appear after academic enrollment is set up.")}
         </p>
       </section>
     </>
   );
 }
-export function AIWorkspace() {
+// The assistant side panel. It knows the page the user is on and sends that
+// label with each question. Cloud is offered first, local second.
+// Keep model output as React text, while rendering its common emphasis marks.
+// No HTML from a provider response is interpreted or inserted into the page.
+function assistantText(content) {
+  return content.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**"))
+      return <strong key={index}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith("`") && part.endsWith("`"))
+      return <code key={index}>{part.slice(1, -1)}</code>;
+    return part;
+  });
+}
+
+export function AIWorkspace({ teacher = false, page = "", onClose }) {
+  const { t } = useI18n();
+  const [connection, setConnection] = useState(null);
+  const [grounded, setGrounded] = useState(false);
+  const [cloudConsent, setCloudConsent] = useState(false);
+  const [savedCloudConsent, setSavedCloudConsent] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [messages, setMessages] = useState([]);
-  const [connection, setConnection] = useState(null);
-  const [model, setModel] = useState("");
   const [busy, setBusy] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState("");
+  const threadRef = useRef(null);
+  const requestRef = useRef(null);
+  useEffect(() => () => requestRef.current?.abort(), []);
+  // The server picks the model. Records stay local until the owner consents
+  // to sending the selected data to OpenRouter.
+  const cloud = Boolean(connection?.cloud?.available);
+  const local = Boolean(connection?.local?.available);
+  const cloudAllowed = cloud && (!grounded || cloudConsent || savedCloudConsent);
+  const online = cloudAllowed || local;
+  const connectionLabel = cloudAllowed
+    ? connection?.cloud?.status === "connected" ? t("Cloud connected") : t("Cloud configured")
+    : local ? t("Local backup") : cloud ? t("Cloud consent needed") : t("Not connected");
+  const connectionVerified = cloudAllowed ? connection?.cloud?.status === "connected" : local;
+  const locked = busy || messages.length > 0;
+
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setInterval(() => setElapsed((seconds) => seconds + 1), 1000);
+    return () => clearInterval(timer);
+  }, [busy]);
+  useEffect(() => {
+    if (threadRef.current)
+      threadRef.current.scrollTop = threadRef.current.scrollHeight;
+  }, [messages, busy]);
+
   const refresh = async () => {
     try {
-      const data = await api("/ai/status");
+      const [data, access] = await Promise.all([
+        api("/ai/status"),
+        teacher ? api("/tasks/access").catch(() => null) : Promise.resolve(null),
+      ]);
       setConnection(data);
-      setModel((current) =>
-        data.models.some((m) => m.name === current)
-          ? current
-          : data.models.find((m) => m.name === "qwen3:1.7b")?.name ||
-            data.models[0]?.name ||
-            "",
-      );
+      const savedGrant = Boolean(access?.scopes?.some((scope) => (scope.scope === "cloud_ai" || scope.scope === "cloud_record_ai") && scope.granted));
+      setSavedCloudConsent(savedGrant);
+      if (savedGrant && messages.length === 0) setGrounded(true);
+      setError("");
     } catch (e) {
       setError(e.message);
     }
@@ -519,157 +624,238 @@ export function AIWorkspace() {
   useEffect(() => {
     refresh();
   }, []);
-  const ideas = [
-    "Explain precision, recall and F1 with a simple example.",
-    "Help me draft an academic project introduction.",
-    "What evidence is needed to match a publication to an author?",
-  ];
+
+  const suggestions = grounded
+    ? [t("How many publications do I have, and from which years?"), t("Which of my publications are not verified yet?")]
+    : [t("What can I do in UniBridgeAI?"), t("How do I add a publication?")];
+
   async function send(e) {
-    e.preventDefault();
-    if (busy || !prompt.trim()) return;
+    e?.preventDefault();
+    if (busy || !prompt.trim() || !online) return;
     const question = prompt.trim();
-    // Keep five complete turns, followed by the new question.
     const context = [
       ...messages.slice(-10).map(({ role, content }) => ({ role, content })),
       { role: "user", content: question },
     ];
     setBusy(true);
+    setElapsed(0);
     setError("");
+    const request = new AbortController();
+    requestRef.current = request;
     try {
-      const data = await api("/ai/chat", { model, messages: context });
+      const data = await api("/ai/chat", {
+        messages: context,
+        // Local chat queries only the specific records needed for this question.
+        // Both providers use the record tools: the model asks only for the
+        // records a question needs, instead of receiving the whole profile.
+        grounding: grounded ? "tools" : "none",
+        cloudConsent: cloudConsent || undefined,
+        context: page || undefined,
+      }, "POST", { signal: request.signal });
       setMessages((previous) => [
         ...previous,
         { role: "user", content: question },
-        { ...data.message, truncated: data.truncated },
+        {
+          ...data.message,
+          truncated: data.truncated,
+          grounding: data.grounding,
+          toolsUsed: data.toolsUsed,
+          fallback: data.fallback === true,
+        },
       ]);
       setPrompt("");
-    } catch (e) {
-      setError(e.message);
+      if (cloudAllowed) setConnection((current) => current && ({
+        ...current,
+        cloud: { ...current.cloud, status: data.provider === "openrouter" ? "connected" : "configured" },
+      }));
+    } catch (err) {
+      if (cloudAllowed) setConnection((current) => current && ({
+        ...current,
+        cloud: { ...current.cloud, status: "configured" },
+      }));
+      setError(err.message);
     } finally {
+      requestRef.current = null;
       setBusy(false);
     }
   }
+
   return (
-    <>
-      <PageHeading
-        eyebrow="UNIBRIDGE INTELLIGENCE"
-        title="AI workspace"
-        description="Try your local AI assistant. Ask in English, Russian or Kazakh."
-      />
-      <section className="panel ai-chat">
-        <div className="chat-controls">
-          <label>
-            Local model
-            <select
-              aria-label="Local model"
-              value={model}
-              disabled={busy || messages.length > 0}
-              onChange={(e) => setModel(e.target.value)}
-            >
-              {!model && <option value="">No model available</option>}
-              {connection?.models.map((m) => (
-                <option key={m.name}>{m.name}</option>
-              ))}
-            </select>
-          </label>
-          <button type="button" disabled={busy} onClick={refresh}>
-            Refresh connection
-          </button>
+    <div className="assistant">
+      <header className="assistant-head">
+        <div className="assistant-title-row">
+          <img className="assistant-avatar-img assistant-avatar-lg" src="/brand/assistant-avatar.png" alt="" width="44" height="44" />
+          <div>
+          <h2>{t("AI assistant")}</h2>
+          <p className="assistant-context">{t("Looking at:")} {page ? t(page) : "UniBridgeAI"}</p>
+          </div>
+        </div>
+        <div className="assistant-controls">
+          <span className={"assistant-status " + (connectionVerified ? "ok" : "off")} title={connectionLabel}>
+            {connectionLabel}
+          </span>
           <button
             type="button"
-            disabled={busy || !messages.length}
-            onClick={() => {
-              setMessages([]);
-              setError("");
-            }}
+            className="icon-btn"
+            aria-label={t("Settings")}
+            aria-expanded={settingsOpen}
+            onClick={() => setSettingsOpen((v) => !v)}
           >
-            New chat
+            <Icon name="help" size={18} />
           </button>
         </div>
-        <p role="status">
-          {connection === null
-            ? "Checking Ollama…"
-            : connection.available
-              ? model
-                ? "Connected to local Ollama"
-                : "Ollama is running. Download a local chat model first."
-              : connection.error}
-        </p>
-        <p className="chat-note">
-          This preview uses only text you send here. University records and
-          files are not connected. Chat history is kept in this page until you
-          leave or start a new chat; the last five turns are sent as context.
-        </p>
-        {!messages.length && (
-          <div className="prompt-grid">
-            {ideas.map((p) => (
-              <button
-                type="button"
-                className="prompt-card"
-                key={p}
-                disabled={busy}
-                onClick={() => setPrompt(p)}
-              >
-                {p}
-              </button>
-            ))}
-          </div>
+        {onClose && (
+          <button
+            type="button"
+            className="assistant-close"
+            aria-label={t("Close assistant")}
+            title={t("Close assistant")}
+            onClick={onClose}
+          >
+            ×
+          </button>
         )}
-        <div
-          className="chat-messages"
-          role="log"
-          aria-label="Conversation"
-          aria-live="polite"
-        >
-          {messages.map((m, i) => (
-            <article className={"chat-message " + m.role} key={i}>
-              <strong>{m.role === "user" ? "You" : "UniBridgeAI"}</strong>
-              <div>{m.content}</div>
-              {m.truncated && (
-                <small>
-                  Response reached the length limit. Ask a follow-up to
-                  continue.
-                </small>
-              )}
-            </article>
-          ))}
-          {busy && (
-            <p role="status">
-              Generating a reply… The first response may take longer while the
-              model loads.
+      </header>
+
+      {settingsOpen && (
+        <section className="assistant-settings" aria-label={t("Assistant settings")}>
+          {teacher && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={grounded}
+                disabled={locked}
+                onChange={(e) => {
+                  setGrounded(e.target.checked);
+                  if (!e.target.checked) setCloudConsent(false);
+                }}
+              />
+              {t("Use my profile and publications")}
+            </label>
+          )}
+          {teacher && (
+            <p className="assistant-hint">
+              {t("General questions do not access your records. Turn this on for questions about your profile or publications.")}
             </p>
           )}
-        </div>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        <form onSubmit={send}>
-          <label>
-            Your message
-            <textarea
-              aria-label="Your message"
-              value={prompt}
-              disabled={busy}
-              onChange={(e) => setPrompt(e.target.value)}
-              maxLength={4000}
-              rows={4}
-              placeholder="Ask a question or paste a short passage…"
-            />
-          </label>
-          <div className="prompt-footer">
-            <span>{prompt.length}/4000 characters</span>
+          {cloud && grounded && !savedCloudConsent && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={cloudConsent}
+                disabled={busy}
+                onChange={(e) => setCloudConsent(e.target.checked)}
+              />
+              {t("Allow sending my selected data to OpenRouter for this chat")}
+            </label>
+          )}
+          {cloud && grounded && savedCloudConsent && (
+            <p className="assistant-hint">{t("OpenRouter can use selected academic records because you allowed it in Data access. Revoke this anytime there.")}</p>
+          )}
+          <div className="assistant-settings-actions">
+            <button type="button" className="ghost" onClick={refresh} disabled={busy}>
+              {t("Refresh status")}
+            </button>
             <button
-              disabled={
-                busy || !model || !connection?.available || !prompt.trim()
-              }
+              type="button"
+              className="ghost"
+              disabled={busy || !messages.length}
+              onClick={() => {
+                setMessages([]);
+                setCloudConsent(false);
+                setError("");
+              }}
             >
-              {busy ? "Thinking…" : "Send message"}
+              {t("New conversation")}
             </button>
           </div>
-        </form>
-      </section>
-    </>
+          {connection?.roles && (
+            <details className="assistant-roles">
+              <summary>{t("Models by task")}</summary>
+              <ul>
+                {connection.roles.map((r) => (
+                  <li key={r.id}>
+                    <strong>{r.title}</strong>
+                    <span>{cloudAllowed ? r.cloud || "—" : r.local || "—"}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {connection && !cloud && !local && (
+            <p className="assistant-hint">
+              {connection?.error || connection?.local?.error}
+            </p>
+          )}
+        </section>
+      )}
+
+      <div ref={threadRef} className="assistant-thread" role="log" aria-label={t("Conversation")} aria-live="polite">
+        {!messages.length && (
+          <div className="assistant-empty">
+            <p>{t("How can I help?")}</p>
+            <div className="assistant-suggestions">
+              {suggestions.map((text) => (
+                <button key={text} type="button" onClick={() => setPrompt(text)} disabled={busy}>
+                  {text}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {messages.map((m, i) => (
+          <div className={"bubble " + m.role} key={i}>
+            <div className="bubble-text">{m.role === "assistant" ? assistantText(m.content) : m.content}</div>
+            {(m.toolsUsed?.length > 0 || m.grounding || m.truncated || m.fallback) && (
+              <small className="bubble-meta">
+                {m.toolsUsed?.length > 0 && <>{t("Looked up:")} {m.toolsUsed.join(", ")}. </>}
+                {m.grounding && (
+                  <>{t("Used")} {m.grounding.included} {t("of")} {m.grounding.publications} {t("publications.")} </>
+                )}
+                {m.fallback && <>{t("Cloud AI did not answer, so the local model replied.")} </>}
+                {m.truncated && <>{t("Reply was cut short.")}</>}
+              </small>
+            )}
+          </div>
+        ))}
+        {busy && <div className="bubble assistant typing">{elapsed > 8 ? `${t("Still working…")} ${elapsed}s` : t("Thinking…")}</div>}
+      </div>
+
+      {error && (
+        <p className="assistant-error" role="alert">
+          {t(error)}
+        </p>
+      )}
+      {busy && <div className="assistant-request-status" role="status">
+        <span>{t("Waiting for AI")}: {elapsed}s</span>
+        <button type="button" className="ghost" onClick={() => requestRef.current?.abort()}>{t("Cancel request")}</button>
+      </div>}
+
+      <form className="composer" onSubmit={send}>
+        <textarea
+          aria-label={t("Your message")}
+          value={prompt}
+          disabled={busy}
+          maxLength={4000}
+          rows={1}
+          placeholder={t("Write a message")}
+          onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              send();
+            }
+          }}
+        />
+        <button
+          type="submit"
+          className="send"
+          aria-label={t("Send")}
+          disabled={busy || !online || !prompt.trim()}
+        >
+          <Icon name="arrow" size={18} />
+        </button>
+      </form>
+    </div>
   );
 }

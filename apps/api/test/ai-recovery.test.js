@@ -8,6 +8,7 @@ test("runner crash is actionable and releases the generation slot for retry", as
   app.use(express.json());
   app.use(
     aiRouter({
+      apiKey: "",
       fetcher: async (url) => {
         if (url.pathname === "/api/tags")
           return Response.json({ models: [{ name: "llama3.2:latest" }] });

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readdir } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { createApp } from "../src/app.js";
@@ -12,11 +13,11 @@ test("faculty profiles, private exports and publication ownership", async (t) =>
   t.after(() => db.close());
   await applyMigrations(db);
   await applyMigrations(db);
-  assert.equal(
-    (await db.query("SELECT count(*)::int AS n FROM schema_migrations")).rows[0]
-      .n,
-    3,
-  );
+  const expectedVersions = (await readdir(new URL("../migrations/", import.meta.url)))
+    .filter((file) => /^\d+_.*\.sql$/.test(file)).map((file) => file.split("_")[0]).sort();
+  const appliedVersions = (await db.query("SELECT version FROM schema_migrations ORDER BY version"))
+    .rows.map((row) => row.version);
+  assert.deepEqual(appliedVersions, expectedVersions);
   for (const [email, role] of [
     ["teacher@test.edu", "teacher"],
     ["other@test.edu", "teacher"],
@@ -130,6 +131,70 @@ test("faculty profiles, private exports and publication ownership", async (t) =>
   const pub = (await r.json()).publication;
   assert.equal(pub.verification_status, "unverified");
   assert.equal(pub.doi, "10.1234/test");
+  // Advisory duplicate check: DOI, title ignoring case and punctuation, owner scope.
+  const similarPath = (params) => "/faculty/publications/similar?" + new URLSearchParams(params).toString();
+  const similarFor = async (params, cookie) => (await (await request(similarPath(params), cookie)).json()).similar;
+  assert.deepEqual((await similarFor({ title: "", doi: "https://doi.org/10.1234/Test", year: "" }, teacher)).map((p) => p.id), [pub.id]);
+  assert.deepEqual((await similarFor({ title: "HYPERLINK, unsafe!", doi: "", year: "2024" }, teacher)).map((p) => p.id), [pub.id]);
+  assert.deepEqual(await similarFor({ title: "HYPERLINK unsafe", doi: "", year: "2019" }, teacher), []);
+  assert.deepEqual(await similarFor({ title: "HYPERLINK unsafe", doi: "", year: "2024" }, other), []);
+  assert.deepEqual(await similarFor({ title: "", doi: "", year: "2024" }, teacher), []);
+  // Name spellings: trimmed, unique per owner, invisible and undeletable for others.
+  const created = await request("/faculty/name-variants", teacher, { variant: "  Myngbay  " });
+  assert.equal(created.status, 201);
+  const nameVariant = (await created.json()).variant;
+  assert.equal(nameVariant.variant, "Myngbay");
+  assert.equal((await request("/faculty/name-variants", teacher, { variant: "Myngbay" })).status, 409);
+  assert.equal((await request("/faculty/name-variants", teacher, { variant: "   " })).status, 400);
+  assert.deepEqual((await (await request("/faculty/name-variants", other)).json()).variants, []);
+  assert.equal((await request(`/faculty/name-variants/${nameVariant.id}`, other, undefined, "DELETE")).status, 404);
+  assert.equal((await request(`/faculty/name-variants/${nameVariant.id}`, teacher, undefined, "DELETE")).status, 204);
+  assert.deepEqual((await (await request("/faculty/name-variants", teacher)).json()).variants, []);
+  // Journal: each teacher sees only their own changes.
+  const journal = (await (await request("/faculty/audit", teacher)).json()).events;
+  assert.ok(journal.some((e) => e.entity === "publication" && e.action === "create" && e.entity_id === pub.id));
+  assert.ok(journal.some((e) => e.entity === "name_variant" && e.action === "delete" && e.entity_id === nameVariant.id));
+  assert.deepEqual((await (await request("/faculty/audit", other)).json()).events, []);
+  const resources = `/faculty/publications/${pub.id}/resources`;
+  assert.equal((await request(resources, other)).status, 404);
+  assert.equal((await request(resources + "/link", other, { url: "https://example.org/paper" })).status, 404);
+  assert.equal((await request(resources + "/link", teacher, { url: "javascript:alert(1)" })).status, 400);
+  assert.equal((await request(resources + "/link", teacher, { url: "https://example.org/paper" })).status, 201);
+  const pdf = Buffer.from("%PDF-1.4\nSynthetic attachment test\n%%EOF");
+  const upload = (body) => fetch(base + resources + "/pdf", {
+    method: "POST", headers: { Cookie: teacher, Origin: "http://localhost:5173", "Content-Type": "application/pdf" }, body,
+  });
+  assert.equal((await upload(Buffer.from("not a PDF"))).status, 400);
+  assert.equal((await upload(pdf)).status, 201);
+  const attachments = (await (await request(resources, teacher)).json()).resources;
+  assert.equal(attachments.length, 2);
+  assert.ok(attachments.every((item) => !Object.hasOwn(item, "data")));
+  const pdfItem = attachments.find((item) => item.kind === "pdf");
+  assert.equal((await request(`${resources}/${pdfItem.id}/download`, other)).status, 404);
+  const downloaded = await request(`${resources}/${pdfItem.id}/download`, teacher);
+  assert.match(downloaded.headers.get("content-disposition"), /attachment/);
+  assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), pdf);
+  assert.equal((await request("/profile-files/publications/import", teacher, {})).status, 400);
+  assert.equal((await request("/profile-files/doi?doi=10.1234/test", teacher)).status, 403);
+  const snapshot = await request("/browser-imports/file", teacher, { version: 1, sourceUrl: "https://orcid.org/0000-0000-0000-0000", content: "Synthetic academic source" });
+  assert.equal(snapshot.status, 201);
+  const snapshotId = (await snapshot.json()).id;
+  assert.equal((await (await request("/profile-files/suggestions", teacher)).json()).filesChecked, 0);
+  assert.equal((await request(`/browser-imports/${snapshotId}/accept`, other, {})).status, 404);
+  assert.equal((await request(`/browser-imports/${snapshotId}/accept`, teacher, {})).status, 200);
+  assert.equal((await (await request("/profile-files/suggestions", teacher)).json()).filesChecked, 1);
+  const documentUpload = (cookie, filename, body) => fetch(base + "/document-imports", {
+    method: "POST", headers: { Cookie: cookie, Origin: "http://localhost:5173", "Content-Type": "application/octet-stream", "X-Document-Name": encodeURIComponent(filename) }, body,
+  });
+  assert.equal((await documentUpload(student, "cv.txt", "Academic degree: PhD")).status, 403);
+  assert.equal((await documentUpload(teacher, "cv.exe", "Academic degree: PhD")).status, 400);
+  const importedDocument = await documentUpload(teacher, "cv.txt", "Academic degree: PhD");
+  assert.equal(importedDocument.status, 201);
+  const documentId = (await importedDocument.json()).id;
+  assert.equal((await request(`/browser-imports/${documentId}`, other)).status, 404);
+  const ownDocument = (await (await request(`/browser-imports/${documentId}`, teacher)).json()).import;
+  assert.equal(ownDocument.origin, "upload");
+  assert.equal(ownDocument.status, "accepted");
   assert.equal(
     (await request("/faculty/publications", teacher, publication)).status,
     409,
