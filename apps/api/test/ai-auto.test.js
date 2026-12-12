@@ -215,10 +215,10 @@ test("saved academic-record grant enables cloud tools only; legacy records requi
   const send = await chatApp(t, {
     pool: {
       query: async (sql, params) => {
-        assert.match(sql, /scope='cloud_record_ai'/);
+        assert.match(sql, /scope IN \('cloud_ai','cloud_record_ai'\)/);
         assert.deepEqual(params, [user.id]);
         grantLookups++;
-        return { rows: [{ granted: true }] };
+        return { rows: [{ scope: "cloud_record_ai" }] };
       },
     },
     aiClient: {
@@ -244,7 +244,9 @@ test("saved academic-record grant enables cloud tools only; legacy records requi
   const legacyConsented = await send({ grounding: "my_records", cloudConsent: true });
   assert.equal(legacyConsented.status, 200, JSON.stringify(legacyConsented.body));
   assert.equal(legacyConsented.body.provider, "openrouter");
-  assert.equal(grantLookups, 1, "legacy record requests must not read the saved grant");
+  // Reads happen only for requests without an explicit answer: the tools request
+  // and the legacy record request. The legacy grant still never applies to it.
+  assert.equal(grantLookups, 2, "explicit answers must not read the saved grant");
   assert.deepEqual(providers, ["cloud", "local", "local", "cloud"]);
 });
 

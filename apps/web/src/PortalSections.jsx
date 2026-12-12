@@ -613,7 +613,7 @@ export function AIWorkspace({ teacher = false, page = "", onClose }) {
         teacher ? api("/tasks/access").catch(() => null) : Promise.resolve(null),
       ]);
       setConnection(data);
-      const savedGrant = Boolean(access?.scopes?.some((scope) => scope.scope === "cloud_record_ai" && scope.granted));
+      const savedGrant = Boolean(access?.scopes?.some((scope) => (scope.scope === "cloud_ai" || scope.scope === "cloud_record_ai") && scope.granted));
       setSavedCloudConsent(savedGrant);
       if (savedGrant && messages.length === 0) setGrounded(true);
       setError("");

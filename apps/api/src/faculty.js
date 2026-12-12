@@ -6,6 +6,13 @@ import { importPublications } from "./scholarly.js";
 import { discoverOpenAlex, fetchOpenAlexWorkById } from "./scholarly-discovery.js";
 import { publicationResourcesRouter } from "./publication-resources.js";
 import { recordAudit, listAudit } from "./audit.js";
+import { ORCID_ID } from "./orcid-public.js";
+import {
+  AGENT_SCOPE,
+  addAgentSuggestion,
+  dismissAgentSuggestion,
+  readAgentSuggestions,
+} from "./agent-suggestions.js";
 import {
   EXPERT_SCOPE,
   buildCoauthorGraph,
@@ -409,9 +416,111 @@ export function facultyRouter(pool, { fetcher = fetch, research = null } = {}) {
       res.status(503).json(unavailable);
     }
   });
+  // Research projects and grants linked to the owner's own publications.
+  const projectInput = z
+    .object({
+      title: z.string().trim().min(1).max(300),
+      role: z.string().trim().max(120).default(""),
+      funder: z.string().trim().max(200).default(""),
+      start_year: z.number().int().min(1800).max(2200).nullable().default(null),
+      end_year: z.number().int().min(1800).max(2200).nullable().default(null),
+    })
+    .strict();
+  router.get("/projects", async (req, res) => {
+    const { rows } = await pool.query(
+      `SELECT p.id,p.title,p.role,p.funder,p.start_year,p.end_year,
+              COALESCE((SELECT jsonb_agg(pp.publication_id ORDER BY pp.publication_id)
+                        FROM project_publications pp WHERE pp.project_id=p.id), '[]'::jsonb) AS publication_ids
+       FROM research_projects p WHERE p.owner_id=$1 ORDER BY p.start_year DESC NULLS LAST, p.title`,
+      [req.user.id],
+    );
+    res.json({ projects: rows });
+  });
+  router.post("/projects", async (req, res) => {
+    const v = projectInput.parse(req.body);
+    if (v.start_year && v.end_year && v.end_year < v.start_year)
+      return res.status(400).json({ error: "The end year is before the start year." });
+    const { rows } = await pool.query(
+      `INSERT INTO research_projects(owner_id,title,role,funder,start_year,end_year)
+       VALUES($1,$2,$3,$4,$5,$6) RETURNING id,title,role,funder,start_year,end_year`,
+      [req.user.id, v.title, v.role, v.funder, v.start_year, v.end_year],
+    );
+    res.status(201).json({ project: { ...rows[0], publication_ids: [] } });
+  });
+  router.delete("/projects/:id", async (req, res) => {
+    const { rows } = await pool.query(
+      "DELETE FROM research_projects WHERE id=$1 AND owner_id=$2 RETURNING id",
+      [z.uuid().parse(req.params.id), req.user.id],
+    );
+    if (!rows.length) return res.status(404).json({ error: "Project not found" });
+    res.status(204).end();
+  });
+  // Links both records only when the same owner holds both.
+  router.post("/projects/:id/publications", async (req, res) => {
+    const projectId = z.uuid().parse(req.params.id);
+    const { publication_id } = z.object({ publication_id: z.uuid() }).strict().parse(req.body);
+    const { rows } = await pool.query(
+      `INSERT INTO project_publications(project_id,publication_id,owner_id)
+       SELECT pr.id,pu.id,$1 FROM research_projects pr, publications pu
+       WHERE pr.id=$2 AND pr.owner_id=$1 AND pu.id=$3 AND pu.owner_id=$1
+       ON CONFLICT DO NOTHING RETURNING publication_id`,
+      [req.user.id, projectId, publication_id],
+    );
+    if (!rows.length) {
+      const { rows: exists } = await pool.query(
+        `SELECT 1 FROM project_publications WHERE project_id=$1 AND publication_id=$2 AND owner_id=$3`,
+        [projectId, publication_id, req.user.id],
+      );
+      if (exists.length) return res.json({ ok: true });
+      return res.status(404).json({ error: "Project or publication not found" });
+    }
+    res.status(201).json({ ok: true });
+  });
+  router.delete("/projects/:id/publications/:publicationId", async (req, res) => {
+    const { rows } = await pool.query(
+      "DELETE FROM project_publications WHERE project_id=$1 AND publication_id=$2 AND owner_id=$3 RETURNING 1",
+      [z.uuid().parse(req.params.id), z.uuid().parse(req.params.publicationId), req.user.id],
+    );
+    if (!rows.length) return res.status(404).json({ error: "Link not found" });
+    res.status(204).end();
+  });
+  // Suggestions from the nightly assistant check (OpenAlex by ORCID only). A
+  // suggestion becomes a publication only when the owner presses Add.
+  const workId = z.string().regex(/^W\d+$/);
+  router.get("/agent-suggestions", async (req, res) => {
+    const { rows: [profile] } = await pool.query(
+      "SELECT details->>'orcid' AS orcid FROM faculty_profiles WHERE user_id=$1",
+      [req.user.id],
+    );
+    const { rows: [grant] } = await pool.query(
+      "SELECT granted FROM data_access WHERE owner_id=$1 AND scope=$2",
+      [req.user.id, AGENT_SCOPE],
+    );
+    const consent = Boolean(grant?.granted);
+    res.json({
+      consent,
+      orcid: ORCID_ID.test(profile?.orcid || ""),
+      suggestions: consent ? await readAgentSuggestions(pool, req.user.id) : [],
+    });
+  });
+  router.post("/agent-suggestions/:id/add", async (req, res) => {
+    const id = workId.parse(req.params.id);
+    const result = await addAgentSuggestion(pool, req.user.id, id);
+    if (result === "not_found") return res.status(404).json({ error: "Suggestion not found." });
+    if (result === "duplicate") return res.status(409).json({ error: "This publication is already in your list." });
+    await recordAudit(pool, { actorId: req.user.id, action: "create", entity: "publication", entityId: id });
+    await refreshResearch(req.user.id);
+    res.status(201).json({ ok: true });
+  });
+  router.post("/agent-suggestions/:id/dismiss", async (req, res) => {
+    const id = workId.parse(req.params.id);
+    if (!(await dismissAgentSuggestion(pool, req.user.id, id)))
+      return res.status(404).json({ error: "Suggestion not found." });
+    res.json({ ok: true });
+  });
   router.get("/coauthors", async (req, res) => {
     const { rows } = await pool.query(
-      "SELECT authors FROM publications WHERE owner_id=$1 AND verification_status<>'rejected' AND authors<>''",
+      "SELECT id,authors FROM publications WHERE owner_id=$1 AND verification_status<>'rejected' AND authors<>''",
       [req.user.id],
     );
     res.json(buildCoauthorGraph(rows));

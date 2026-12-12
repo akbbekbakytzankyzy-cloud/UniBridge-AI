@@ -1806,6 +1806,71 @@ for (const [key, ru, kk] of researchAndGraphTranslations) {
   messages.kk[key] = kk;
 }
 
+// orcidChangesTranslations
+const orcidChangesTranslations = [
+  ["Your ORCID record changed a publication you already have.", "В вашей записи ORCID изменилась публикация, которая уже есть в списке.", "ORCID жазбаңызда сіздің тізіміңізде бар жарияланым өзгерген."],
+  ["Now", "Сейчас", "Қазір"],
+  ["In ORCID", "В ORCID", "ORCID-те"],
+  ["Update my record", "Обновить мою запись", "Менің жазбамды жаңарту"],
+  ["Keep my version", "Оставить мою версию", "Менің нұсқамды сақтау"],
+  ["Your publication was updated from ORCID.", "Публикация обновлена из ORCID.", "Жарияланым ORCID-тен жаңартылды."],
+  ["More changes are waiting after this one.", "После этого есть и другие изменения.", "Осыдан кейін басқа өзгерістер де бар."],
+];
+for (const [key, ru, kk] of orcidChangesTranslations) {
+  messages.ru[key] = ru;
+  messages.kk[key] = kk;
+}
+
+// projectsTranslations
+const projectsTranslations = [
+  ["Projects and grants", "Проекты и гранты", "Жобалар мен гранттар"],
+  ["Link your publications to the projects they came from. Only you see these links.", "Свяжите публикации с проектами, из которых они появились. Эти связи видны только вам.", "Жарияланымдарыңызды олар шыққан жобалармен байланыстырыңыз. Бұл байланыстарды тек сіз көресіз."],
+  ["Project title", "Название проекта", "Жоба атауы"],
+  ["Funder", "Финансирующая организация", "Қаржыландырушы"],
+  ["Start year", "Год начала", "Басталған жыл"],
+  ["End year", "Год окончания", "Аяқталған жыл"],
+  ["Add project", "Добавить проект", "Жоба қосу"],
+  ["No projects yet.", "Проектов пока нет.", "Жобалар әлі жоқ."],
+  ["Linked publications", "Связанные публикации", "Байланысқан жарияланымдар"],
+  ["No publications linked yet.", "Публикации пока не связаны.", "Жарияланымдар әлі байланыспаған."],
+  ["Link a publication", "Связать публикацию", "Жарияланымды байланыстыру"],
+  ["Choose a publication", "Выберите публикацию", "Жарияланымды таңдаңыз"],
+  ["Unlink", "Отвязать", "Байланысты алу"],
+  ["Remove project", "Удалить проект", "Жобаны жою"],
+];
+for (const [key, ru, kk] of projectsTranslations) {
+  messages.ru[key] = ru;
+  messages.kk[key] = kk;
+}
+
+// agentSuggestionsTranslations
+const agentSuggestionsTranslations = [
+  ["Assistant suggestions", "Предложения ассистента", "Көмекшінің ұсыныстары"],
+  ["Once a day the assistant looks for works linked to your ORCID iD. Nothing is added until you press Add.", "Раз в сутки ассистент ищет работы, связанные с вашим ORCID iD. Ничего не добавляется, пока вы не нажмёте «Добавить».", "Күн сайын көмекші ORCID iD-ңізбен байланысты жұмыстарды іздейді. «Қосу» батырмасын басқанша ештеңе қосылмайды."],
+  ["Allow the nightly check in Data access. Your name is not sent; only your ORCID iD is used.", "Разрешите ночную проверку в разделе «Доступ к данным». Ваше имя не отправляется, используется только ORCID iD.", "«Доступ к данным» бөлімінде түнгі тексеруге рұқсат беріңіз. Атыңыз жіберілмейді, тек ORCID iD пайдаланылады."],
+  ["Allow nightly check", "Разрешить ночную проверку", "Түнгі тексеруге рұқсат беру"],
+  ["Add your ORCID iD in My profile to get suggestions.", "Добавьте ORCID iD в разделе «Мой профиль», чтобы получать предложения.", "Ұсыныстар алу үшін «Менің профилім» бөлімінде ORCID iD қосыңыз."],
+  ["No suggestions right now.", "Сейчас предложений нет.", "Қазір ұсыныстар жоқ."],
+  ["Let the assistant check my ORCID for new publications every night", "Ассистент каждую ночь проверяет мой ORCID на новые публикации", "Көмекші түнде жаңа жарияланымдарға ORCID-ымды тексереді"],
+  ["Once a day it asks OpenAlex only for works linked to my ORCID iD. Your name is not sent. It only suggests works in Publications; you add each one yourself.", "Раз в сутки запрашивает в OpenAlex только работы, связанные с моим ORCID iD. Мое имя не отправляется. Работы только предлагаются на вкладке «Публикации», добавляю каждую сам.", "Күн сайын OpenAlex-тен тек ORCID iD-іммен байланысты жұмыстарды сұрайды. Атым жіберілмейді. Жұмыстар тек «Жарияланымдар» бетінде ұсынылады, әрқайсысын өзім қосамын."],
+];
+for (const [key, ru, kk] of agentSuggestionsTranslations) {
+  messages.ru[key] = ru;
+  messages.kk[key] = kk;
+}
+
+// crossLinkTranslations
+const crossLinkTranslations = [
+  ["Works with", "Работы с", "Жұмыстар:"],
+  ["Show all publications", "Показать все публикации", "Барлық жарияланымдарды көрсету"],
+  ["Projects:", "Проекты:", "Жобалар:"],
+  ["Select a co-author to see their works:", "Выберите соавтора, чтобы увидеть его работы:", "Жұмыстарын көру үшін бірлескен авторды таңдаңыз:"],
+];
+for (const [key, ru, kk] of crossLinkTranslations) {
+  messages.ru[key] = ru;
+  messages.kk[key] = kk;
+}
+
 const LocaleContext = createContext(null);
 
 function initialLanguage() {

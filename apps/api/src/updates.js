@@ -84,6 +84,7 @@ export function updatesRouter({ pool, fetcher = fetch } = {}) {
       orcid,
       last_filled: last[0].last,
       new_works: cached.candidates,
+      changed_records: cached.changes,
       total_works: cached.state?.total_works || 0,
       checked_at: cached.state?.last_checked_at || null,
       truncated: cached.state?.truncated || false,
@@ -155,12 +156,39 @@ export function updatesRouter({ pool, fetcher = fetch } = {}) {
       `UPDATE orcid_update_candidates c SET status='dismissed'
        FROM faculty_profiles p JOIN data_access a
          ON a.owner_id=p.user_id AND a.scope='orcid_updates' AND a.granted
-       WHERE c.owner_id=$1 AND c.put_code=$2 AND c.status='pending'
+       WHERE c.owner_id=$1 AND c.put_code=$2 AND c.status IN ('pending','changed')
          AND p.user_id=c.owner_id AND p.details->>'orcid'=c.orcid
        RETURNING c.put_code`,
       [req.user.id, put_code],
     );
     if (!rows.length) return res.status(404).json({ error: "ORCID suggestion not found." });
+    res.json({ ok: true });
+  });
+
+  // Applies a changed ORCID record to the owner's own publication. Only the
+  // fields ORCID reported change; the owner confirms each one.
+  router.post("/apply-change", async (req, res) => {
+    const { put_code } = z.object({ put_code: z.coerce.number().int().positive() }).strict().parse(req.body);
+    try {
+      const { rows } = await pool.query(
+        `UPDATE publications p SET title=c.title,year=c.year,doi=c.doi,venue=c.venue
+         FROM orcid_update_candidates c
+         JOIN faculty_profiles fp ON fp.user_id=c.owner_id AND fp.details->>'orcid'=c.orcid
+         JOIN data_access a ON a.owner_id=c.owner_id AND a.scope='orcid_updates' AND a.granted
+         WHERE c.owner_id=$1 AND c.put_code=$2 AND c.status='changed'
+           AND c.publication_id=p.id AND p.owner_id=c.owner_id
+         RETURNING c.put_code`,
+        [req.user.id, put_code],
+      );
+      if (!rows.length) return res.status(404).json({ error: "ORCID change not found." });
+      await pool.query(
+        "UPDATE orcid_update_candidates SET status='added' WHERE owner_id=$1 AND put_code=$2 AND status='changed'",
+        [req.user.id, put_code],
+      );
+    } catch (error) {
+      if (error.code === "23505") return res.status(409).json({ error: "Another publication already has this DOI." });
+      throw error;
+    }
     res.json({ ok: true });
   });
 

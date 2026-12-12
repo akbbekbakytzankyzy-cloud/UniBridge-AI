@@ -1,3 +1,4 @@
+import { useCloudAiGranted } from "./cloudAccess.js";
 import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
 import { invoke } from "@tauri-apps/api/core";
@@ -151,6 +152,7 @@ function ImportDescription({ row, onSaved }) {
   const [model, setModel] = useState(row.ai_summary_model || "");
   const [cloud, setCloud] = useState(null);
   const [consent, setConsent] = useState(false);
+  const cloudAi = useCloudAiGranted();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -189,12 +191,14 @@ function ImportDescription({ row, onSaved }) {
   return (
     <div>
       <p className="muted">{t("Ask AI for a short description of this snapshot. It reads the saved text only.")}</p>
-      {cloud === true && (
+      {cloud === true && (cloudAi ? (
+        <small className="muted">{t("OpenRouter is allowed in Data access.")}</small>
+      ) : (
         <label className="inline-check">
           <input type="checkbox" checked={consent} disabled={busy} onChange={(e) => setConsent(e.target.checked)} />{" "}
           {t("Send this snapshot text to OpenRouter.")}
         </label>
-      )}
+      ))}
       {cloud !== null && (
         <small className="muted">
           {cloud ? t("Without this, the local model on the server writes the description.") : t("Cloud AI is not configured on the server, so the local model writes the description.")}

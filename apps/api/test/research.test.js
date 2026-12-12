@@ -37,6 +37,17 @@ test("co-author graph counts shared works and keeps only linked pairs", () => {
   assert.equal(graph.edges.length, 3);
 });
 
+test("co-author nodes list the owner publications they appear on", () => {
+  const graph = buildCoauthorGraph([
+    { id: "11111111-1111-4111-8111-111111111111", authors: "Ivanov A.; Petrov B." },
+    { id: "22222222-2222-4222-8222-222222222222", authors: "ivanov a." },
+  ]);
+  const ivanov = graph.nodes.find((n) => n.label === "Ivanov A.");
+  const petrov = graph.nodes.find((n) => n.label === "Petrov B.");
+  assert.deepEqual(ivanov.publication_ids, ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"]);
+  assert.deepEqual(petrov.publication_ids, ["11111111-1111-4111-8111-111111111111"]);
+});
+
 test("research text includes only academic fields and is capped", () => {
   const text = buildResearchText({
     interests: "  Learning analytics  ",

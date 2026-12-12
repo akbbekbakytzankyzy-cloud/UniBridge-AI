@@ -683,6 +683,27 @@ fieldset {
   font-weight: 500;
   font-size: 11px;
 }
+/* Cross-links between person, publication and project cards */
+.nav-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.nav-link {
+  font-size: 12px;
+  text-align: left;
+  text-decoration: none;
+}
+.nav-link:hover,
+.nav-link:focus-visible {
+  text-decoration: underline;
+}
+/* Briefly marks the card a cross-link jumped to */
+.is-focused {
+  box-shadow: 0 0 0 2px var(--blue);
+  transition: box-shadow 0.3s ease;
+}
 .tag,
 .badge {
   display: inline-flex;

@@ -7,6 +7,14 @@ import { useI18n } from "./i18n.jsx";
 
 // Everything here runs only after the user allows it. Access can be changed at any time.
 export const ACCESS_LABELS = {
+  agent_discovery: {
+    title: "Let the assistant check my ORCID for new publications every night",
+    text: "Once a day it asks OpenAlex only for works linked to my ORCID iD. Your name is not sent. It only suggests works in Publications; you add each one yourself.",
+  },
+  cloud_ai: {
+    title: "Use OpenRouter for my academic AI tasks",
+    text: "One permission for autofill, page and document imports, field mapping and the assistant. You are not asked again while it is on. Personal contact and HR details stay on the local model. Turning it off also withdraws the older OpenRouter grants below.",
+  },
   mail_metadata: {
     title: "See my emails",
     text: "Sender, subject and time of the emails for the day you choose.",

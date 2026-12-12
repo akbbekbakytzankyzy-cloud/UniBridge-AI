@@ -1,3 +1,4 @@
+import { useCloudAiGranted } from "./cloudAccess.js";
 import React, { useState } from "react";
 import { api } from "./api.js";
 import { useI18n } from "./i18n.jsx";
@@ -8,6 +9,7 @@ export default function FieldMapping() {
   const { t } = useI18n();
   const [text, setText] = useState("");
   const [consent, setConsent] = useState(false);
+  const cloudAi = useCloudAiGranted();
   const [rows, setRows] = useState([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -46,7 +48,8 @@ export default function FieldMapping() {
           placeholder={"Fio\nKafedra\nDolzhnost\nTelefon"}
         />
       </label>
-      <label className="inline-check">
+      {cloudAi ? <small className="muted">{t("OpenRouter is allowed in Data access.")}</small> : (
+<label className="inline-check">
         <input
           type="checkbox"
           checked={consent}
@@ -55,6 +58,7 @@ export default function FieldMapping() {
         />{" "}
         {t("I agree to send these column names to OpenRouter.")}
       </label>
+)}
       <small className="muted">{t("Without this, the local model on the server makes the proposal.")}</small>
       <button
         type="button"

@@ -189,7 +189,7 @@ function AutofillDialog({ profile, onClose, onApplied }) {
             {!chosen.size && !sourceText.trim() && (
               <p role="status">{t("Paste academic text above or accept an imported page in Link attachment to enable autofill.")}</p>
             )}
-            {cloudOffered && (
+            {cloudOffered && (options?.cloud?.savedGrant ? <small className="muted">{t("OpenRouter is allowed in Data access.")}</small> : (
               <label className="inline-check">
                 <input
                   type="checkbox"
@@ -199,7 +199,7 @@ function AutofillDialog({ profile, onClose, onApplied }) {
                 />{" "}
                 {t("Send the selected sources to OpenRouter for this request.")}
               </label>
-            )}
+            ))}
             <small className="muted">
               {cloudOffered
                 ? t("Without this, the local model on the server does the work.")

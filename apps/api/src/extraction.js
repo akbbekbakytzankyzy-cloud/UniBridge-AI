@@ -56,7 +56,9 @@ Rules:
 - Dates: write "dd.mm.yyyy" as the day-first date it is. Never swap day and month.
 - Put duplicates of the same work in one record and add a warning instead of a second record.
 - Do not create records about grades or assessments.
-- Keep titles exactly as written.`;
+- Keep titles exactly as written.
+- The document may be a CV. Each publication (article, conference paper, book, chapter), research project or grant, course taught, and certificate or training course becomes its own record. Use only the sections that are present.
+- For a project or grant put the funder in "venue" and the person's role in "term". Never put personal contact details, IIN, or salary in any field.`;
 
 export function extractionRouter({ pool, ai, roles = roleModels() }) {
   const router = Router();

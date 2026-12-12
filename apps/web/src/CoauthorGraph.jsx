@@ -4,12 +4,17 @@ import { useI18n } from "./i18n.jsx";
 
 // Co-author graph of the teacher's own publication list. vis-network is loaded
 // only when the graph is opened, so the publications page stays light.
-export default function CoauthorGraph() {
+// Clicking a co-author (a dot or a name below) calls onSelectPerson with that
+// node, so the page can filter the publication list to their works.
+export default function CoauthorGraph({ onSelectPerson }) {
   const { t } = useI18n();
   const container = useRef(null);
   const [open, setOpen] = useState(false);
   const [graph, setGraph] = useState(null);
   const [error, setError] = useState("");
+  // The graph draws once; read the latest callback through a ref.
+  const selectRef = useRef(onSelectPerson);
+  selectRef.current = onSelectPerson;
 
   // Fetch once; reopening reuses the loaded data.
   useEffect(() => {
@@ -51,6 +56,10 @@ export default function CoauthorGraph() {
             interaction: { hover: true },
           },
         );
+        network.on("click", (params) => {
+          const node = graph.nodes.find((n) => n.id === params.nodes[0]);
+          if (node && selectRef.current) selectRef.current(node);
+        });
       })
       .catch((err) => {
         if (!cancelled) setError(err.message);
@@ -85,6 +94,19 @@ export default function CoauthorGraph() {
             aria-label={t("Co-author graph")}
             style={{ height: 420, border: "1px solid var(--line, #d9dee9)", borderRadius: 8 }}
           />
+          <div className="nav-row">
+            <span className="muted">{t("Select a co-author to see their works:")}</span>
+            {graph.nodes.map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                className="text-button nav-link"
+                onClick={() => onSelectPerson?.(n)}
+              >
+                {n.label} ({n.count})
+              </button>
+            ))}
+          </div>
         </>
       )}
     </section>

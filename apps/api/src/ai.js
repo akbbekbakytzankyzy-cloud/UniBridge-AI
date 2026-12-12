@@ -274,17 +274,19 @@ export function aiRouter({
         // from records or an imported source only goes to cloud with consent.
         const recordQuestion = ["tools", "my_records"].includes(v.grounding);
         const needsConsent = Boolean(v.sourceId || recordQuestion);
-        let storedRecordConsent = false;
-        if (apiKey && v.grounding === "tools" && v.cloudConsent === undefined && pool && req.user?.id) {
+        // The saved cloud_ai switch covers chat too (no question per message).
+        // The older cloud_record_ai grant applies only to read-only record tools,
+        // never to page snapshots, which still need explicit chat consent.
+        let storedConsent = false;
+        if (apiKey && needsConsent && v.cloudConsent === undefined && pool && req.user?.id) {
           const { rows } = await pool.query(
-            "SELECT granted FROM data_access WHERE owner_id=$1 AND scope='cloud_record_ai'",
+            "SELECT scope FROM data_access WHERE owner_id=$1 AND scope IN ('cloud_ai','cloud_record_ai') AND granted",
             [req.user.id],
           );
-          storedRecordConsent = rows[0]?.granted === true;
+          const scopes = new Set(rows.map((row) => row.scope));
+          storedConsent = scopes.has("cloud_ai") || (scopes.has("cloud_record_ai") && v.grounding === "tools" && !v.sourceId);
         }
-        // A saved grant applies only to read-only academic record tools. Legacy
-        // full-record requests and page imports need explicit chat consent.
-        cloud = Boolean(apiKey && (!needsConsent || v.cloudConsent === true || (v.grounding === "tools" && !v.sourceId && storedRecordConsent)));
+        cloud = Boolean(apiKey && (!needsConsent || v.cloudConsent === true || storedConsent));
         if (!cloud && !localEnabled)
           return res.status(503).json({
             error: "The local model is not enabled on the server.",

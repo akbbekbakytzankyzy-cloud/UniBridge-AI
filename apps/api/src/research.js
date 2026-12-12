@@ -18,9 +18,11 @@ export function toVectorLiteral(values) {
   return `[${values.map((v) => Number(v)).join(",")}]`;
 }
 
-export function buildResearchText({ interests = "", publications = [] }) {
+export function buildResearchText({ interests = "", publications = [], projects = [] }) {
   const parts = [];
   if (interests.trim()) parts.push(`Research interests: ${interests.trim()}`);
+  const projectTitles = projects.map((p) => (p.title || "").trim()).filter(Boolean);
+  if (projectTitles.length) parts.push(`Projects and grants: ${projectTitles.join("; ")}`);
   for (const p of publications) {
     const line = [p.title, p.venue, p.abstract].map((x) => (x || "").trim()).filter(Boolean).join(". ");
     if (line) parts.push(line);
@@ -42,7 +44,11 @@ export async function refreshResearchVector(pool, embedder, userId) {
      ORDER BY year DESC NULLS LAST, created_at DESC LIMIT $2`,
     [userId, MAX_PUBLICATIONS],
   );
-  const text = buildResearchText({ interests: profile?.research_interests ?? "", publications });
+  const { rows: projects } = await pool.query(
+    "SELECT title FROM research_projects WHERE owner_id=$1 ORDER BY start_year DESC NULLS LAST, title LIMIT 30",
+    [userId],
+  );
+  const text = buildResearchText({ interests: profile?.research_interests ?? "", publications, projects });
   if (!text.trim()) {
     await pool.query("DELETE FROM faculty_research_vectors WHERE owner_id=$1", [userId]);
     return "empty";
@@ -119,6 +125,8 @@ export function buildCoauthorGraph(publications, limit = MAX_GRAPH_NODES) {
   const display = new Map();
   const counts = new Map();
   const pairs = new Map();
+  // Ids of the owner's publications each co-author appears on (for filtering the list).
+  const works = new Map();
   for (const p of publications) {
     const keys = [];
     for (const name of splitAuthors(p.authors)) {
@@ -126,7 +134,10 @@ export function buildCoauthorGraph(publications, limit = MAX_GRAPH_NODES) {
       if (!display.has(key)) display.set(key, name);
       if (!keys.includes(key)) keys.push(key);
     }
-    for (const key of keys) counts.set(key, (counts.get(key) || 0) + 1);
+    for (const key of keys) {
+      counts.set(key, (counts.get(key) || 0) + 1);
+      if (p.id !== undefined) works.set(key, [...(works.get(key) || []), p.id]);
+    }
     for (let i = 0; i < keys.length; i += 1)
       for (let j = i + 1; j < keys.length; j += 1) {
         const pair = keys[i] < keys[j] ? `${keys[i]}\u0000${keys[j]}` : `${keys[j]}\u0000${keys[i]}`;
@@ -135,7 +146,7 @@ export function buildCoauthorGraph(publications, limit = MAX_GRAPH_NODES) {
   }
   const kept = [...counts.entries()].sort((a, b) => b[1] - a[1] || display.get(a[0]).localeCompare(display.get(b[0]))).slice(0, limit);
   const ids = new Map(kept.map(([key], index) => [key, index + 1]));
-  const nodes = kept.map(([key, count]) => ({ id: ids.get(key), label: display.get(key), count }));
+  const nodes = kept.map(([key, count]) => ({ id: ids.get(key), label: display.get(key), count, publication_ids: works.get(key) || [] }));
   const edges = [];
   for (const [pair, weight] of pairs) {
     const [a, b] = pair.split("\u0000");

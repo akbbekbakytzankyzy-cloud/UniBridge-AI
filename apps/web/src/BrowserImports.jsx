@@ -1,3 +1,4 @@
+import { useCloudAiGranted } from "./cloudAccess.js";
 import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
 import { invoke } from "@tauri-apps/api/core";
@@ -23,6 +24,7 @@ const normalizedHost = (host) => host.replace(/^www\./, "");
 function Source({ item, refresh, onDraftsChanged }) {
   const { t } = useI18n();
   const [consent, setConsent] = useState(false);
+  const cloudAi = useCloudAiGranted();
   const [question, setQuestion] = useState(
     "Summarise my education, publications and achievements from this source. Cite [S1].",
   );
@@ -148,7 +150,8 @@ function Source({ item, refresh, onDraftsChanged }) {
               disabled={busy}
             />
           </label>
-          <label>
+          {cloudAi ? <small className="muted">{t("OpenRouter is allowed in Data access.")}</small> : (
+<label>
             <input
               type="checkbox"
               checked={consent}
@@ -157,6 +160,7 @@ function Source({ item, refresh, onDraftsChanged }) {
             />{" "}
             {t("Allow sending this saved snapshot (up to 14,000 characters) and my question to OpenRouter. Without this, the assistant uses the local model on the server.")}
           </label>
+)}
           <button disabled={busy || !question.trim()}>{t("Ask AI about this source")}</button>
           <p>
             {t("Answers use this saved snapshot, not live account data. Accepting a snapshot does not automatically fill your profile.")}
@@ -360,10 +364,12 @@ export default function BrowserImports({ onDraftsChanged }) {
 function ExtractButton({ item, act, busy, onDraftsChanged }) {
   const { t } = useI18n();
   const [cloudConsent, setCloudConsent] = useState(false);
+  const cloudAi = useCloudAiGranted();
   const [result, setResult] = useState("");
   return (
     <div>
-      <label>
+      {cloudAi ? <small className="muted">{t("OpenRouter is allowed in Data access.")}</small> : (
+<label>
         <input
           type="checkbox"
           checked={cloudConsent}
@@ -372,6 +378,7 @@ function ExtractButton({ item, act, busy, onDraftsChanged }) {
         />{" "}
         {t("I agree to send this page text to OpenRouter.")}
       </label>
+)}
       <br />
       <small className="muted">{t("Without this, the local model on the server reads the page.")}</small>
       <br />

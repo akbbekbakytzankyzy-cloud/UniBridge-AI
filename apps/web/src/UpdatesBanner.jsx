@@ -37,6 +37,38 @@ export function UpdatesBanner({ user, navigate }) {
 
   const works = (state?.new_works || []).filter((w) => !dismissed.has(w.put_code));
   const work = works[Math.min(index, works.length - 1)];
+  const changes = (state?.changed_records || []).filter((c) => !dismissed.has(c.put_code));
+  const change = changes[0];
+
+  // Applies only the fields ORCID reports for a record the owner already has.
+  async function applyChange() {
+    if (!change) return;
+    setBusy(true);
+    try {
+      await api("/updates/apply-change", { put_code: change.put_code });
+      toast.success(t("Your publication was updated from ORCID."));
+      setDismissed((s) => new Set(s).add(change.put_code));
+      await load();
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function keepChange() {
+    if (!change) return;
+    setBusy(true);
+    try {
+      await api("/updates/dismiss", { put_code: change.put_code });
+      setDismissed((s) => new Set(s).add(change.put_code));
+      await load();
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function addWork() {
     if (!work) return;
@@ -140,6 +172,25 @@ export function UpdatesBanner({ user, navigate }) {
             <div className="updates-actions">
               <button type="button" onClick={addWork} disabled={busy}>{t("Add as unverified")}</button>
               <button type="button" className="secondary" onClick={skip} disabled={busy}>{t("Dismiss suggestion")}</button>
+            </div>
+          </>
+        )}
+
+        {state.status === "ok" && change && (
+          <>
+            <p>
+              {cap(t("your ORCID record changed a publication you already have."))}{" "}
+              <strong>“{change.current.title}”</strong>{change.current.year ? ` (${change.current.year})` : ""}
+            </p>
+            <div className="updates-provenance">
+              <span>{t("Now")}: {change.current.title}{change.current.year ? ` (${change.current.year})` : ""}</span>
+              <span>{t("In ORCID")}: {change.incoming.title}{change.incoming.year ? ` (${change.incoming.year})` : ""}</span>
+              {change.incoming.doi && <span>DOI: {change.incoming.doi}</span>}
+            </div>
+            {changes.length > 1 && <p className="muted">{t("More changes are waiting after this one.")}</p>}
+            <div className="updates-actions">
+              <button type="button" onClick={applyChange} disabled={busy}>{t("Update my record")}</button>
+              <button type="button" className="secondary" onClick={keepChange} disabled={busy}>{t("Keep my version")}</button>
             </div>
           </>
         )}

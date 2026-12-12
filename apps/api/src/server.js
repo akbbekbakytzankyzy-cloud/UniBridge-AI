@@ -2,6 +2,7 @@ import { pool } from "./db.js";
 import { createApp } from "./app.js";
 import { syncAll } from "./onedrive.js";
 import { pollOrcidBatch } from "./orcid-poller.js";
+import { checkAgentBatch } from "./agent-suggestions.js";
 const app = await createApp(pool, {
   origin: process.env.APP_ORIGIN,
   production: process.env.NODE_ENV === "production",
@@ -35,6 +36,22 @@ async function checkPublicOrcidUpdates() {
 // Work is bounded per run and does not delay HTTP startup or add any records.
 setImmediate(checkPublicOrcidUpdates);
 setInterval(checkPublicOrcidUpdates, 5 * 60 * 1000).unref();
+// The assistant's nightly OpenAlex check runs on the same five-minute scan.
+// Only owners who granted agent_discovery are checked.
+let agentCheckRunning = false;
+async function checkAgentSuggestions() {
+  if (agentCheckRunning) return;
+  agentCheckRunning = true;
+  try {
+    await checkAgentBatch(pool, { limit: 10, pauseMs: 250 });
+  } catch (error) {
+    console.error("Assistant publication check failed:", error.message);
+  } finally {
+    agentCheckRunning = false;
+  }
+}
+setImmediate(checkAgentSuggestions);
+setInterval(checkAgentSuggestions, 5 * 60 * 1000).unref();
 for (const signal of ["SIGINT", "SIGTERM"])
   process.on(signal, () => {
     server.close(async () => {

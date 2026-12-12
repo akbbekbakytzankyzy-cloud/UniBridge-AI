@@ -7,6 +7,8 @@ import NameVariants from "./NameVariants.jsx";
 import ActivityLog from "./ActivityLog.jsx";
 import ResearchProfile from "./ResearchProfile.jsx";
 import CoauthorGraph from "./CoauthorGraph.jsx";
+import ProjectsPanel from "./ProjectsPanel.jsx";
+import AgentSuggestions from "./AgentSuggestions.jsx";
 import { useI18n } from "./i18n.jsx";
 // Publication sources that came from an import (green in the list); "manual" is not.
 const IMPORTED_SOURCES = ["orcid", "openalex", "doi", "file", "du"];
@@ -60,6 +62,16 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
   // Possible duplicates found before a manual save; the teacher confirms or cancels.
   const [similarPubs, setSimilarPubs] = useState([]);
   const skipDuplicateCheck = useRef(false);
+  // Research projects, read here so publication cards can link to them.
+  const [projects, setProjects] = useState([]);
+  // Jump target on this page: the DOM id of a card, plus a nonce so repeat clicks still scroll.
+  const [focus, setFocus] = useState(null);
+  // Co-author filter: when set, the publication list shows only that person's works.
+  const [personFilter, setPersonFilter] = useState(null);
+  const reloadProjects = () =>
+    api("/faculty/projects")
+      .then((d) => setProjects(d.projects))
+      .catch(() => {});
   // Green marks: profile fields that still hold what an accepted import brought in.
   useEffect(() => {
     if (!profile) return;
@@ -74,13 +86,15 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
       api("/faculty/profile"),
       api("/faculty/publications"),
       api("/faculty/exports"),
+      api("/faculty/projects"),
     ])
-      .then(([s, p, pubs, ex]) => {
+      .then(([s, p, pubs, ex, pr]) => {
         if (active) {
           setSchema(s);
           setProfile(p.profile);
           setPublications(pubs.publications);
           setExports(ex.exports);
+          setProjects(pr.projects);
         }
       })
       .catch((e) => {
@@ -95,11 +109,12 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
   useEffect(() => {
     if (dirty || !schema || !visible) return;
     let active = true;
-    Promise.all([api("/faculty/profile"), api("/faculty/publications")])
-      .then(([p, pubs]) => {
+    Promise.all([api("/faculty/profile"), api("/faculty/publications"), api("/faculty/projects")])
+      .then(([p, pubs, pr]) => {
         if (!active) return;
         setProfile(p.profile);
         setPublications(pubs.publications);
+        setProjects(pr.projects);
       })
       .catch(() => {});
     return () => {
@@ -110,6 +125,33 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
   useEffect(() => {
     onDirtyChange(dirty);
   }, [dirty, onDirtyChange]);
+  // Scroll to the target card and flash it briefly.
+  useEffect(() => {
+    if (!focus) return undefined;
+    const el = document.getElementById(focus.dom);
+    if (!el) return undefined;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.add("is-focused");
+    const timer = window.setTimeout(() => el.classList.remove("is-focused"), 2000);
+    return () => {
+      window.clearTimeout(timer);
+      el.classList.remove("is-focused");
+    };
+  }, [focus]);
+  const focusCard = (dom) => setFocus({ dom, nonce: Date.now() });
+  // Publication → opens that card, clearing a co-author filter that hides it.
+  const openPublication = (id) => {
+    if (personFilter && !personFilter.ids.includes(id)) setPersonFilter(null);
+    focusCard("pub-" + id);
+  };
+  // Person → shows only that co-author's works in the list below.
+  const selectPerson = (node) => {
+    setPersonFilter({ name: node.label, ids: node.publication_ids || [] });
+    focusCard("person-filter");
+  };
+  const shownPublications = personFilter
+    ? publications.filter((p) => personFilter.ids.includes(p.id))
+    : publications;
   async function run(fn) {
     setError("");
     setNotice("");
@@ -288,7 +330,14 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                 initialOrcid={profile.details?.orcid || ""}
                 onAdded={async () => setPublications((await api("/faculty/publications")).publications)}
               />
-              <CoauthorGraph />
+              <AgentSuggestions onAdded={async () => setPublications((await api("/faculty/publications")).publications)} />
+              <CoauthorGraph onSelectPerson={selectPerson} />
+              <ProjectsPanel
+                projects={projects}
+                publications={publications}
+                onChanged={reloadProjects}
+                onOpenPublication={openPublication}
+              />
               <section className="panel">
                 <h2>{t("Add a publication")}</h2>
                 <form
@@ -393,7 +442,17 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                   </fieldset>
                 </form>
               </section>
-              {publications.map((p) =>
+              {personFilter && (
+                <div id="person-filter" className="panel nav-row">
+                  <span>
+                    {t("Works with")} <strong>{personFilter.name}</strong> · {shownPublications.length}
+                  </span>
+                  <button type="button" className="text-button nav-link" onClick={() => setPersonFilter(null)}>
+                    {t("Show all publications")}
+                  </button>
+                </div>
+              )}
+              {shownPublications.map((p) =>
                 editingPub?.id === p.id ? (
                   <article className="panel" key={p.id}>
                     <h3>{t("Edit publication")}</h3>
@@ -471,6 +530,7 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                   </article>
                 ) : (
                   <article
+                    id={"pub-" + p.id}
                     className={"panel" + (IMPORTED_SOURCES.includes(p.source) ? " imported" : "")}
                     key={p.id}
                   >
@@ -483,6 +543,23 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
+                    {projects.some((pr) => pr.publication_ids.includes(p.id)) && (
+                      <p className="nav-row">
+                        <span className="muted">{t("Projects:")}</span>
+                        {projects
+                          .filter((pr) => pr.publication_ids.includes(p.id))
+                          .map((pr) => (
+                            <button
+                              key={pr.id}
+                              type="button"
+                              className="text-button nav-link"
+                              onClick={() => focusCard("project-" + pr.id)}
+                            >
+                              {pr.title}
+                            </button>
+                          ))}
+                      </p>
+                    )}
                     {p.doi && (
                       <p>
                         <a
