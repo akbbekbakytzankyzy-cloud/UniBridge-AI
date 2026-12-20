@@ -7,6 +7,7 @@ Download page (always the newest version):
 
 - Windows: `UniBridgeAI_<version>_x64-setup.exe`. Installs for the current user, no administrator rights.
 - macOS (Apple Silicon): `UniBridgeAI_<version>_aarch64.dmg`.
+- Chrome and Edge use a separate `UniBridgeAI-Form-Assistant.zip` from the same release. Extract the archive and choose **Load unpacked** in developer mode. To update, replace the files in the same folder and reload the extension. See [browser setup](../browser-extension/README.md).
 
 On first start the app shows the local teacher and student logins and saves them in
 `local-access.txt` in the app data folder. For AI answers, install [Ollama](https://ollama.com)
@@ -52,8 +53,7 @@ Each release:
 git tag v0.2.0
 git push origin v0.2.0
 ```
-The `Desktop release` workflow runs the tests, sets the version from the tag, builds the Windows and
-macOS installers, signs the update packages and publishes the release with `latest.json`. Versions
-must increase (semver).
+The `UniBridge release` workflow sets the version from the tag, runs tests, builds the Windows and
+macOS installers, signs the desktop update packages and publishes the release with `latest.json`. The extension job then uploads the browser ZIP. Bump the browser manifest version separately when its code changes. Deploy the matching website and API using [the server instructions](BROWSER_ASSISTANT_RELEASE.md).
 
 Local build: `npm run desktop:build` (needs Rust and the Tauri platform prerequisites).

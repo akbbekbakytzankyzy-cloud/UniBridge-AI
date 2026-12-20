@@ -28,11 +28,18 @@ page by opening it through UniBridgeAI again. SSO/MFA redirects and platform pag
 layouts need testing on real accounts. This is manual page import, not continuous
 account synchronization.
 
-An optional Chromium extension is available in `browser-extension/` as a file-based
-alternative. It displays the same review-before-capture flow, saves a JSON file
-locally, and does not send data over the network. Import that file from the
-Browser Imports section in UniBridgeAI; the snapshot is still pending until the
-user accepts it.
+The [Chrome and Edge extension](../browser-extension/README.md) defaults to
+the current portal. A grant lasts up to ten minutes for one tab and account.
+The extension reads personal profile and publication sections, follows at most
+two recognised same-origin self-service links, and can look up one public name
+or research ID in OpenAlex. It never links that identity to a UniBridge user.
+The separate UniBridge library requires sign-in as a teacher on the website.
+Switching sources clears the current portal search.
+The extension matches visible publication fields on DU, MyDU and LMS, previews
+the values, fills selected empty fields and never submits the form. It uses local rules, optional on-device AI or, with consent and a separate
+UniBridge connection, server-side mapping. Review and test the
+field rules after portal changes. An optional local JSON export and import path
+remains available for papers and for reviewed snapshots of supported pages.
 
 ## Completing the integration
 

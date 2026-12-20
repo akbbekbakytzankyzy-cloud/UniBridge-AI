@@ -2,6 +2,8 @@
 
 An independent digital university platform: learning, academic records, faculty profiles, research and campus services in one role-aware workspace. React + Express + PostgreSQL/pgvector, with a Windows/macOS Tauri shell. OpenRouter is the primary AI provider when configured; Ollama on the API server is the fallback. Automatic social-network scraping and semantic document retrieval are not connected.
 
+[Чек-лист доработок UniBridge (PDF)](docs/UniBridge-Checklist-RU.pdf) · [Редактируемая версия (Word)](docs/UniBridge-Checklist-RU.docx)
+
 ## Implemented
 
 - Teacher/student login, expiring server-side sessions and role checks.
@@ -12,9 +14,11 @@ An independent digital university platform: learning, academic records, faculty 
 
 Student accounts have their own dashboard, courses, contact profile and private request drafts. Students cannot access faculty data. Timetable and academic-record readers are prepared; scheduling/grade-entry editors, study plans, registration, advising and library workflows remain future work. DU and LMS are references only, not API dependencies. See `docs/UNIVERSITY_PORTAL.md` for verified scope.
 
-## Download the desktop app
+## Download UniBridgeAI
 
 **https://github.com/akbbekbakytzankyzy-cloud/UniBridge-AI/releases/latest** — Windows installer and macOS (Apple Silicon) disk image. The installed app updates itself from new releases. See `docs/DESKTOP.md`.
+
+The release workflow also packages `UniBridgeAI-Form-Assistant.zip` for Chrome and Edge. Faculty can grant the extension read access to their current DU, MyDU or LMS profile, search public papers and review autofill in the portal. The UniBridge library uses a separate optional sign-in. The website build includes the ZIP in `downloads/`. See [installation and use](browser-extension/README.md) and [deployment](docs/BROWSER_ASSISTANT_RELEASE.md).
 
 ## Quick local preview (no Docker)
 

@@ -8,3 +8,5 @@ data/
 target/
 private/
 gold*.csv
+research/results/
+research/real-data/

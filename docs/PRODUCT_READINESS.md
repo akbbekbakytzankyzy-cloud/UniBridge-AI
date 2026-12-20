@@ -1,7 +1,8 @@
 # Product readiness: staged status
 
-Status as of the current working tree. Nothing here is committed or deployed; the live server still
-runs the commit recorded in `SERVER_DEPLOYMENT_STATUS.md` until the owner asks for an update.
+This checklist describes the v0.7.1-based branch with Form Assistant 3.1.0.
+See the [course checklist](UniBridge-Checklist-RU.pdf) or its [editable copy](UniBridge-Checklist-RU.docx).
+Production deployment is separate. See `SERVER_DEPLOYMENT_STATUS.md` for the last recorded server checks.
 
 ## Stage 0: stabilise the current product
 
@@ -40,8 +41,9 @@ runs the commit recorded in `SERVER_DEPLOYMENT_STATUS.md` until the owner asks f
 
 | Item | Status |
 | --- | --- |
-| API tests | 76 of 76 pass (`npm test --workspace apps/api`). |
-| Web build | Passes. Duplicate-key warnings in the Kazakh dictionary predate this work. |
+| API tests | 94 of 94 pass (`npm test --workspace apps/api`). |
+| Form Assistant 3.1.0 | 13 extension tests pass. Mocked browser APIs and test forms cover DU, MyDU and LMS. Check the actual extension in an unmanaged browser with authorised portal accounts before the pilot. |
+| Web build | Passes. Vite warns about the size of the vis-network bundle. |
 | Dependency audit (production) | 8 findings, all from `exceljs` 4.4.0 and its dependencies (2 high, 6 moderate). npm offers only a downgrade to 1.7.0 from 2019, which is not a fix. `exceljs` reads `.xlsx` files from the user's OneDrive; files are capped at 5 MB and 100 per sync. The owner must decide between replacing the reader and removing `.xlsx` from OneDrive sync. |
 | Privacy notice | Draft only, in `PRIVACY_NOTICE_DRAFT.md`. Needs legal review and retention periods from the owner. |
 | License | Not chosen. Owner decision. |
@@ -55,4 +57,8 @@ runs the commit recorded in `SERVER_DEPLOYMENT_STATUS.md` until the owner asks f
 3. Name an LMS or news source, or confirm these stay out of the product.
 4. Register the Microsoft Entra app with the university to enable Outlook and Teams.
 5. Decide the default assistant model (cloud or local) and retention periods for the privacy notice.
-6. Approve a commit and push when ready. Nothing has been committed in this round.
+6. Review the branch before merging, publishing installers or updating the shared service.
+
+## Research evaluation update
+
+The [research scripts](../research/README.md) generate synthetic test data and fetch a separate public OpenAlex dataset. The local AITU sample had 50 unique author profiles, 25 work records with DOIs and 125 labelled pairs. Generated datasets are excluded from Git. The benchmark compares a single model response with an analyst and reviewer using the same model. No model-backed result is claimed. The field-migration evaluation still needs source files, independently reviewed mappings and human-correction measurements.

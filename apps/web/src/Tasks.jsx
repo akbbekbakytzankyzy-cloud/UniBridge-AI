@@ -4,6 +4,7 @@ import { api } from "./api.js";
 import { Icon } from "./icons.jsx";
 import { useToast } from "./ui.jsx";
 import { useI18n } from "./i18n.jsx";
+import { extensionDownload } from "./extension-download.js";
 
 // Everything here runs only after the user allows it. Access can be changed at any time.
 export const ACCESS_LABELS = {
@@ -97,10 +98,13 @@ function useAccess(enabled) {
 // Mail permissions only do something once Outlook is connected in Link attachment.
 const MAIL_SCOPES = ["mail_metadata", "mail_content", "ai_assistant"];
 
-function AccessSettings({ onChanged }) {
+function AccessSettings({ onChanged, teacher = false }) {
   const { scopes, granted, reload, error } = useAccess(true);
   const [busy, setBusy] = useState("");
   const [outlook, setOutlook] = useState(null);
+  const [extensionConnections, setExtensionConnections] = useState([]);
+  const [extensionCode, setExtensionCode] = useState("");
+  const [extensionError, setExtensionError] = useState("");
   const toast = useToast();
   const { t } = useI18n();
   useEffect(() => {
@@ -108,6 +112,20 @@ function AccessSettings({ onChanged }) {
       .then((d) => setOutlook(Boolean(d.connected && (d.connection?.services || []).includes("mail"))))
       .catch(() => setOutlook(false));
   }, []);
+  const reloadExtensions = () => api("/browser-assistant/connections")
+    .then((data) => setExtensionConnections(data.connections || []))
+    .catch(() => setExtensionError(t("Could not load connections.")));
+  useEffect(() => {
+    if (!teacher) return;
+    reloadExtensions();
+    window.addEventListener("focus", reloadExtensions);
+    return () => window.removeEventListener("focus", reloadExtensions);
+  }, [teacher]);
+  useEffect(() => {
+    if (!extensionCode) return;
+    const timer = setTimeout(() => setExtensionCode(""), 300000);
+    return () => clearTimeout(timer);
+  }, [extensionCode]);
   async function toggle(scope, value) {
     setBusy(scope);
     try {
@@ -117,6 +135,32 @@ function AccessSettings({ onChanged }) {
       toast.success(`${t(value ? "Allowed:" : "Stopped:")} ${t(ACCESS_LABELS[scope].title)}`);
     } catch (e) {
       toast.error(e.message);
+    } finally {
+      setBusy("");
+    }
+  }
+  async function pairExtension() {
+    setBusy("browser-extension");
+    setExtensionError("");
+    setExtensionCode("");
+    try {
+      const result = await api("/browser-assistant/pair", {});
+      setExtensionCode(result.code);
+      await reloadExtensions();
+    } catch (e) {
+      setExtensionError(e.message);
+    } finally {
+      setBusy("");
+    }
+  }
+  async function revokeExtension(id) {
+    setBusy(id);
+    setExtensionError("");
+    try {
+      await api(`/browser-assistant/connections/${encodeURIComponent(id)}`, undefined, "DELETE");
+      await reloadExtensions();
+    } catch (e) {
+      setExtensionError(e.message);
     } finally {
       setBusy("");
     }
@@ -148,18 +192,36 @@ function AccessSettings({ onChanged }) {
           ))}
         </div>
         {scopes && <small className="muted">{t("Currently allowed:")} {granted.size} {t("of")} {Object.keys(ACCESS_LABELS).length}.</small>}
+        {teacher && <section className="access-extension">
+          <h3>{t("UniBridge browser extension")}</h3>
+          <p>{t("Sign in on DU, MyDU or LMS and allow the extension to read your portal profile. Sign in separately for your UniBridge library.")}</p>
+          <a href={extensionDownload} download>{t("Download browser extension (ZIP)")}</a>
+          <small>{t("Extract the ZIP. Under Extensions, turn on Developer mode and load the unpacked folder.")}</small>
+          <details><summary>{t("Legacy extension 2.0")}</summary>
+          <p className="muted">{t("Pair the extension with a one-time code. It can ask UniBridge AI to map publication fields; it never receives your UniBridge password or OpenRouter key.")}</p>
+          <button type="button" className="secondary" disabled={Boolean(busy)} onClick={pairExtension}>{t("Create one-time pairing code")}</button>
+          {extensionCode && <div role="status"><p>{t("UniBridge site:")} <code>{window.location.origin}</code></p><p>{t("Enter this code in the extension within five minutes:")} <code>{extensionCode}</code></p></div>}
+          </details>
+          {extensionError && <p className="error" role="alert">{t(extensionError)}</p>}
+          {extensionConnections.map((connection) => (
+            <div className="access-extension-connection" key={connection.connection_id}>
+              <span>{connection.label} · {new Date(connection.created_at).toLocaleString()}</span>
+              <button type="button" className="secondary" disabled={Boolean(busy)} onClick={() => revokeExtension(connection.connection_id)}>{t("Revoke")}</button>
+            </div>
+          ))}
+        </section>}
       </>
   );
 }
 
-export function DataAccessPage() {
+export function DataAccessPage({ teacher }) {
   const { t } = useI18n();
   return (
     <div className="content-column">
       <section className="panel">
         <span className="eyebrow">{t("YOUR CHOICES")}</span>
         <h1>{t("Data access")}</h1>
-        <AccessSettings />
+        <AccessSettings teacher={teacher} />
       </section>
     </div>
   );

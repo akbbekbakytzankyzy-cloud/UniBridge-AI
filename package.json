@@ -10,6 +10,7 @@
     "dev:local": "concurrently -k \"npm run local -w apps/api\" \"npm run dev -w apps/web\"",
     "dev": "concurrently -k \"npm run dev -w apps/api\" \"npm run dev -w apps/web\"",
     "build": "npm run build -w apps/web",
+    "build:extension": "node tools/package-extension.mjs",
     "test": "npm run test -w apps/api",
     "db:migrate": "npm run migrate -w apps/api",
     "user:create": "npm run user:create -w apps/api",
@@ -19,6 +20,7 @@
   },
   "devDependencies": {
     "concurrently": "^9.2.0",
+    "jszip": "^3.10.2",
     "prettier": "^3.10.1"
   }
 }

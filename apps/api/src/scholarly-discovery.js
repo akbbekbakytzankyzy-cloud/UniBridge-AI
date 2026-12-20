@@ -87,7 +87,18 @@ function workCandidate(work) {
   };
 }
 
-export async function discoverOpenAlex(input, fetcher = fetch) {
+// OpenAlex represents the abstract as a word -> word positions index.
+function abstractText(index) {
+  const words = [];
+  for (const [word, positions] of Object.entries(index || {})) {
+    if (!Array.isArray(positions)) continue;
+    for (const i of positions) if (Number.isInteger(i) && i >= 0 && i < 5000) words[i] = word;
+  }
+  const text = words.filter(Boolean).join(" ");
+  return text.length <= 5000 ? text : "";
+}
+
+export async function discoverOpenAlex(input, fetcher = fetch, { includeAbstract = false } = {}) {
   const authors = [];
   const publications = [];
   const url = new URL(input.searchBy === "name"
@@ -103,12 +114,18 @@ export async function discoverOpenAlex(input, fetcher = fetch) {
       : `authorships.author.id:${input.value}`);
     url.searchParams.set("per_page", String(WORK_LIMIT));
     url.searchParams.set("sort", "publication_date:desc");
-    url.searchParams.set("select", "id,doi,display_name,publication_year,primary_location,authorships");
+    url.searchParams.set("select", "id,doi,display_name,publication_year,primary_location,authorships" +
+      (includeAbstract ? ",abstract_inverted_index" : ""));
   }
   const body = await getResults(url, fetcher);
   if (input.searchBy === "name")
     authors.push(...body.results.slice(0, AUTHOR_LIMIT).map(authorCandidate).filter(Boolean));
-  else publications.push(...body.results.slice(0, WORK_LIMIT).map(workCandidate).filter(Boolean));
+  else for (const work of body.results.slice(0, WORK_LIMIT)) {
+    const candidate = workCandidate(work);
+    if (!candidate) continue;
+    if (includeAbstract) candidate.abstract = abstractText(work.abstract_inverted_index);
+    publications.push(candidate);
+  }
   return {
     source: "openalex",
     search_by: input.searchBy,

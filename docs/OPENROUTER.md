@@ -25,6 +25,8 @@ AI workspace → *AI roles and models* shows each role with its model and whethe
 | Profile autofill | Suggest profile values from confirmed data | `OPENROUTER_MODEL_EXTRACTION` = `anthropic/claude-haiku-5.5` (with consent only) | `OLLAMA_MODEL_AUTOFILL` = `qwen3:4b`, fallback `qwen3:1.7b` |
 | Semantic search | Text → vectors for search by meaning | — | `OLLAMA_MODEL_EMBEDDINGS` = `bge-m3` |
 
+Form Assistant 3.1 uses browser AI when available and local rules for the current portal. This path does not sign in to UniBridge. A connected user may separately choose a one-time server request. In the UniBridge library the extension uses the integration role for field mapping. The panel sends field IDs, labels, types and available attribute names to UniBridge. Article values stay out of the model prompt. The default follows the owner's saved cloud permission. The panel also offers a local-only request or one-time cloud consent. The API server reads the shared `OPENROUTER_API_KEY` from its environment. Browser users do not need individual keys. See [deployment](BROWSER_ASSISTANT_RELEASE.md).
+
 Install the local models once on the API server: `ollama pull qwen3:4b`, `ollama pull bge-m3`
 (and `qwen3:1.7b` as a lighter fallback). Check the OpenRouter model IDs
 in the OpenRouter catalog before relying on them; replace an ID in `.env` if it differs.

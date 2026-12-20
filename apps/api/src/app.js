@@ -29,6 +29,7 @@ import {
 import { m365CallbackRouter, m365Router } from "./microsoft365.js";
 import { extractionRouter } from "./extraction.js";
 import { fieldMappingRouter } from "./field-mapping.js";
+import { browserAssistantPublicRouter, browserAssistantSessionRouter } from "./browser-assistant.js";
 import { createAIClient } from "./ai-client.js";
 import { roleModels } from "./ai-models.js";
 import {
@@ -99,6 +100,8 @@ export async function createApp(
   app.use("/api/browser-import", browserCaptureRouter(pool));
   app.use("/api/onedrive-callback", onedriveCallbackRouter(pool, onedriveCfg));
   app.use("/api/m365-callback", m365CallbackRouter(pool, m365Cfg));
+  const aiClient = ai.client || createAIClient({ fetcher: ai.fetcher });
+  app.use("/api/browser-assistant", browserAssistantPublicRouter({ pool, ai: aiClient, fetcher: scholarlyFetch }));
   app.use("/api", (req, res, next) => {
     res.set("Cache-Control", "no-store");
     if (
@@ -245,7 +248,7 @@ export async function createApp(
     req.user.role === "teacher"
       ? next()
       : res.status(403).json({ error: "Teacher access required" });
-  const aiClient = ai.client || createAIClient({ fetcher: ai.fetcher });
+  app.use("/api/browser-assistant", browserAssistantSessionRouter({ pool }));
   app.use("/api/ai", aiRouter({ ...ai, pool, aiClient }));
   app.use("/api/university-accounts", universityAccountsRouter(pool));
   app.use("/api/source-links", sourceLinksRouter(pool));

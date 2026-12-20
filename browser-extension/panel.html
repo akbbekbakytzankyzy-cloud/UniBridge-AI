@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UniBridge AI</title>
+  <link rel="stylesheet" href="panel.css">
+  <script defer src="field-matching.js"></script>
+  <script defer src="messages.js"></script>
+  <script defer src="portal-research.js"></script>
+  <script defer src="portal-session.js"></script>
+  <script defer src="panel.js"></script>
+</head>
+<body>
+  <header>
+    <img width="32" height="32" src="icon32.png" alt="">
+    <strong>UniBridge<span>AI</span></strong>
+    <select id="language" aria-label="Язык · Тіл · Language">
+      <option value="ru">РУС</option><option value="kk">ҚАЗ</option><option value="en">EN</option>
+    </select>
+  </header>
+  <main>
+    <div id="upgrade" hidden>
+      <a id="download" target="_blank" rel="noreferrer" download><span data-i="upgrade"></span> <b id="newVersion"></b></a>
+      <small data-i="install"></small>
+    </div>
+    <div class="switch" id="source">
+      <button id="direct" aria-pressed="true" data-i="direct"></button>
+      <button id="bridge" aria-pressed="false" data-i="bridge"></button>
+    </div>
+    <section id="welcome" hidden>
+      <h1 data-i="welcome"></h1>
+      <p data-i="intro"></p>
+      <button class="primary" id="login" data-i="login"></button>
+      <small data-i="teacher"></small>
+    </section>
+    <div id="account" class="row" hidden>
+      <span class="avatar" id="initials"></span>
+      <div class="grow"><small>UniBridge</small><strong id="name"></strong></div>
+      <button id="disconnect" class="link" data-i="disconnect"></button>
+    </div>
+    <div id="notice" role="status" hidden></div>
+    <section id="portal">
+      <div class="row"><b id="portalName"></b><button class="link" id="rescan" data-i="rescan"></button></div>
+      <p id="portalInfo"></p>
+      <small id="verifyName" data-i="verifyName" hidden></small>
+      <div id="sites" class="row"></div>
+    </section>
+    <section id="access" hidden>
+      <h1 data-i="readTitle"></h1>
+      <p data-i="readInfo"></p>
+      <label class="check"><input type="checkbox" id="external" checked><span data-i="external"></span></label>
+      <button class="primary" id="allow" data-i="allow"></button>
+      <small data-i="scope"></small>
+    </section>
+    <section id="reader" hidden>
+      <div class="row"><strong class="grow" id="readerName"></strong><button class="link" id="stop" data-i="stop"></button></div>
+      <small id="readerId"></small>
+      <div id="matches">
+        <p id="progress" role="status"></p>
+        <div id="people"></div>
+        <input id="findWork" type="search" maxlength="160" hidden>
+        <div id="papers"></div>
+      </div>
+    </section>
+    <section id="library" hidden>
+      <h2 data-i="choose"></h2>
+      <div class="switch">
+        <button id="saved" data-i="saved"></button><button id="public">OpenAlex</button>
+      </div>
+      <div id="lookup" hidden>
+        <label for="query" data-i="lookup"></label>
+        <select id="query"></select>
+        <button id="search" data-i="search"></button>
+        <p id="searchHint"></p>
+        <button id="enable" data-i="enable" hidden></button>
+      </div>
+      <div id="authors"></div>
+      <div id="listInfo" role="status"></div>
+      <input id="filter" type="search" maxlength="160" hidden>
+      <div id="works"></div>
+      <button class="link" id="more" data-i="more" hidden></button>
+    </section>
+    <section id="review" hidden>
+      <button class="link" id="back" data-i="back"></button>
+      <h2 id="paper"></h2>
+      <p id="citation"></p>
+      <div id="formArea" hidden>
+        <label for="form" id="formLabel" data-i="form"></label>
+        <select id="form"></select>
+        <details id="modelArea">
+          <summary data-i="settings"></summary>
+          <select id="cloud" aria-label="AI">
+            <option value="auto" data-i="auto"></option>
+            <option value="local" data-i="local"></option>
+            <option value="once" data-i="cloud"></option>
+          </select>
+          <small id="aiInfo"></small>
+          <button id="ai" data-i="ai"></button>
+        </details>
+        <p id="model" role="status"></p>
+        <h3 data-i="review"></h3>
+        <div id="fields"></div>
+        <div class="sticky">
+          <label class="check"><input type="checkbox" id="confirm"><span id="confirmation"></span></label>
+          <button class="primary" id="apply" disabled></button>
+        </div>
+      </div>
+      <div id="done" hidden>
+        <h2 id="count" role="status"></h2>
+        <p data-i="submit"></p>
+        <button id="undo" data-i="undo"></button>
+      </div>
+    </section>
+    <details id="tools">
+      <summary data-i="tools"></summary>
+      <button id="import" data-i="file"></button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+      <button id="snapshot" data-i="snapshot"></button>
+      <div id="export" hidden>
+        <textarea rows="8" maxlength="30000" id="text"></textarea>
+        <button id="save" data-i="save"></button>
+      </div>
+    </details>
+    <footer>
+      <span id="version"></span>
+      <a href="https://github.com/akbbekbakytzankyzy-cloud/UniBridge-AI/releases/latest" target="_blank" rel="noreferrer" data-i="update"></a>
+    </footer>
+  </main>
+</body>
+</html>

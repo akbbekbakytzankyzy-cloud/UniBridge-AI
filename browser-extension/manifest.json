@@ -1,16 +1,58 @@
 {
   "manifest_version": 3,
-  "name": "UniBridgeAI Page Import",
-  "version": "1.0.0",
-  "description": "Review and export a page snapshot for manual import into UniBridgeAI.",
-  "permissions": ["downloads"],
-  "background": { "service_worker": "background.js" },
+  "minimum_chrome_version": "116",
+  "name": "UniBridge AI · Form Assistant",
+  "version": "3.1.0",
+  "description": "Find your publications and review autofill suggestions in DU, MyDU and AITU LMS.",
+  "icons": {
+    "32": "icon32.png",
+    "128": "icon128.png"
+  },
+  "action": {
+    "default_title": "UniBridge AI"
+  },
+  "permissions": [
+    "sidePanel",
+    "storage"
+  ],
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "host_permissions": [
+    "https://api.openalex.org/*",
+    "https://201.24.201.50/*",
+    "https://du.astanait.edu.kz/*",
+    "https://my-du.astanait.edu.kz/*",
+    "https://lms.astanait.edu.kz/*"
+  ],
   "content_scripts": [
+    {
+      "matches": [
+        "https://201.24.201.50/*"
+      ],
+      "js": [
+        "connect.js"
+      ],
+      "run_at": "document_start"
+    },
     {
       "matches": [
         "https://du.astanait.edu.kz/*",
         "https://my-du.astanait.edu.kz/*",
-        "https://lms.astanait.edu.kz/*",
+        "https://lms.astanait.edu.kz/*"
+      ],
+      "js": [
+        "field-matching.js",
+        "portal-reader.js",
+        "content.js",
+        "snapshot.js"
+      ]
+    },
+    {
+      "matches": [
         "https://linkedin.com/*",
         "https://www.linkedin.com/*",
         "https://scopus.com/*",
@@ -19,8 +61,9 @@
         "https://www.researchgate.net/*",
         "https://orcid.org/*"
       ],
-      "js": ["content.js"],
-      "run_at": "document_idle"
+      "js": [
+        "snapshot.js"
+      ]
     }
   ]
 }

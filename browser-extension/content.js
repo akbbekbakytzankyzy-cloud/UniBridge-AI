@@ -1,55 +1,146 @@
 (() => {
-  const allowed = new Set([
-    "du.astanait.edu.kz", "my-du.astanait.edu.kz", "lms.astanait.edu.kz",
-    "linkedin.com", "www.linkedin.com", "scopus.com", "www.scopus.com",
-    "researchgate.net", "www.researchgate.net", "orcid.org",
-  ]);
-  if (location.protocol !== "https:" || !allowed.has(location.hostname) || window.top !== window) return;
+  const { portals, blocked, classify, compatible, fields } = globalThis.UniBridgeAutofill;
+  const portal = portals[location.hostname];
+  if (!portal || window.top !== window || location.origin !== "https://" + location.hostname) return;
 
-  const mount = () => {
-    if (!document.body || document.getElementById("unibridge-export-host")) return;
-    const host = document.createElement("div");
-    host.id = "unibridge-export-host";
-    host.style.cssText = "all:initial;position:fixed;z-index:2147483647;right:18px;bottom:18px";
-    const shadow = host.attachShadow({ mode: "closed" });
-    const style = document.createElement("style");
-    style.textContent = `*{box-sizing:border-box;font:14px system-ui;color:#102446}button{border:0;border-radius:8px;padding:11px 16px;background:#2459e8;color:white;font-weight:650;cursor:pointer;box-shadow:0 4px 20px #0003}button:disabled{opacity:.55}dialog{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);border:0;border-radius:14px;padding:20px;width:min(650px,calc(100vw - 36px));max-height:85vh;box-shadow:0 18px 70px #0007}dialog::backdrop{background:#14233b99}h2{margin:0 0 8px}p{line-height:1.45}textarea{width:100%;height:42vh;resize:vertical;padding:10px;border:1px solid #aab6c8;border-radius:8px}footer{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}.secondary{background:#e9eef8;color:#102446;box-shadow:none}`;
-    const button = document.createElement("button");
-    button.textContent = "Export page to UniBridgeAI";
-    const dialog = document.createElement("dialog");
-    dialog.innerHTML = `<h2>Review page data</h2><p>Review and edit the text. Continue only if you want to save this snapshot and import it into your UniBridgeAI account.</p><textarea maxlength="30000" aria-label="Text to export"></textarea><footer><button class="secondary" data-action="cancel">Cancel</button><button data-action="send">Save snapshot file</button></footer><p role="status"></p>`;
-    const area = dialog.querySelector("textarea");
-    const status = dialog.querySelector("[role=status]");
-    button.onclick = () => {
-      const clone = document.body.cloneNode(true);
-      clone.querySelector("#unibridge-export-host")?.remove();
-      for (const node of clone.querySelectorAll("script,style,noscript,svg,canvas,iframe,input,textarea,select,button,[hidden],[aria-hidden=true]")) node.remove();
-      area.value = (clone.innerText || clone.textContent || "").replace(/\n{3,}/g, "\n\n").trim().slice(0, 30000);
-      status.textContent = area.value ? "Only the reviewed text will be saved in a JSON file." : "No readable page text found.";
-      if (typeof dialog.showModal === "function") dialog.showModal();
-    };
-    dialog.querySelector('[data-action="cancel"]').onclick = () => dialog.close();
-    dialog.querySelector('[data-action="send"]').onclick = (event) => {
-      if (!area.value.trim()) { status.textContent = "There is no text to save."; return; }
-      const send = event.currentTarget;
-      send.disabled = true;
-      status.textContent = "Creating snapshot file…";
-      const snapshot = {
-        version: 1,
-        sourceUrl: location.origin + location.pathname,
-        capturedAt: new Date().toISOString(),
-        content: area.value.trim(),
-      };
-      chrome.runtime.sendMessage({ type: "unibridge-download-snapshot", snapshot }, (result) => {
-        const error = chrome.runtime.lastError?.message || result?.error;
-        status.textContent = error ? `Could not create the file: ${error}` : "Snapshot file saved. Import it in UniBridgeAI.";
-        if (!error) setTimeout(() => dialog.close(), 1400);
-        send.disabled = false;
-      });
-    };
-    shadow.append(style, button, dialog);
-    document.body.append(host);
+  const visible = el => el?.isConnected && el.getClientRects().length > 0 &&
+    !el.closest("[hidden],[inert],[aria-hidden=true]") &&
+    el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+  const clean = text => (text || "").replace(/\s+/g, " ").trim();
+  const firstVisible = selector => [...document.querySelectorAll(selector)].find(visible);
+  const { account, accountKey, read } = UniBridgePortal;
+  let reading;
+  function loginPage() {
+    return Boolean(firstVisible('input[type=password], input[autocomplete="one-time-code"]')) ||
+      /\/(login|sign-in|signin|auth)([./?#]|$)/i.test(location.pathname + location.hash);
+  }
+  const controls = 'input:not([type]),input[type=text],input[type=number],input[type=url],textarea,select,[contenteditable=true]';
+  const typeOf = el => el.isContentEditable ? "contenteditable" : el.localName === "select" ? "select" : el.type;
+  const valueOf = el => el.isContentEditable ? el.textContent : el.value;
+  function labelText(node) {
+    if (!node || node.matches("input,textarea,select,[contenteditable]")) return "";
+    // Exclude nested form values and select options from the AI payload.
+    const copy = node.cloneNode(true);
+    copy.querySelectorAll("input,textarea,select,button,[contenteditable],script,style,[hidden],[aria-hidden=true]").forEach(el => el.remove());
+    return clean(copy.textContent);
+  }
+  const labelOf = el => {
+    if (portal === "LMS" && el.id === "id_name" && el.form?.querySelector("#id_externalurl")) return "Resource name";
+    if (portal === "LMS" && el.id === "id_externalurl") return "External URL";
+    const refs = el.getAttribute("aria-labelledby")?.split(/\s+/).map(id => labelText(document.getElementById(id))).join(" ");
+    const label = el.labels?.[0] || el.closest(".form-group,.form-item,.fitem,.ant-form-item,.mat-mdc-form-field")?.querySelector("label,mat-label");
+    const text = clean(labelText(label) || refs || el.getAttribute("aria-label") || el.placeholder ||
+      el.name?.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]/g, " ") || "");
+    return text.replace(/[*:]+$/g, "").trim().slice(0, 120);
   };
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount, { once: true });
-  else mount();
+  function eligible(el, label) {
+    if (!visible(el) || !el.matches(controls) || el.matches(":disabled,[aria-disabled=true],[aria-readonly=true]") ||
+        el.readOnly || el.multiple || el.closest('[role=search],nav,[role=navigation]') ||
+        !label || !["text", "number", "url", "textarea", "select", "contenteditable"].includes(typeOf(el))) return false;
+    const metadata = [label, el.name, el.id, el.autocomplete, el.placeholder].join(" ");
+    return !blocked.test(metadata) && !/\b(?:name|given-name|family-name|cc-\w+|tel)\b/i.test(el.autocomplete || "") &&
+      !/^(?:name|имя|есім|фио|full name|аты-жөні)$/i.test(label) &&
+      !(el.isContentEditable && el.querySelector(":not(br,p,div,span)"));
+  }
+  let scan;
+  let undo;
+  function inspect() {
+    scan = null;
+    if (loginPage()) return { login: true, groups: [] };
+    const groups = new Map();
+    const targets = new Map();
+    const dialog = firstVisible('dialog[open],[aria-modal="true"]');
+    for (const el of (dialog || document).querySelectorAll(controls)) {
+      const label = labelOf(el);
+      if (!eligible(el, label)) continue;
+      const form = el.form || el.closest('form,[role=form],dialog,[role=dialog]') || document.body;
+      if (!groups.has(form)) groups.set(form, { items: [], occupied: 0, score: 0 });
+      const group = groups.get(form);
+      if (clean(valueOf(el))) { group.occupied++; continue; }
+      if (group.items.length >= 80) continue;
+      const id = "f" + targets.size;
+      const type = typeOf(el);
+      group.items.push({ id, label, type });
+      if (classify(label, portal)) group.score++;
+      targets.set(id, { el, label, type, form });
+    }
+    scan = { id: crypto.randomUUID(), targets, url: location.href, name: account(), key: accountKey() };
+    return { id: scan.id, name: scan.name, key: scan.key, groups: [...groups.values()].filter(g => g.items.length).sort((a,b) => b.score - a.score) };
+  }
+
+  function setValue(el, type, value) {
+    if (type === "contenteditable") el.textContent = value;
+    else {
+      const proto = type === "select" ? HTMLSelectElement.prototype :
+        type === "textarea" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
+    }
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function matches(target) {
+    const { el, label, type, form } = target;
+    return eligible(el, label) && labelOf(el) === label && typeOf(el) === type &&
+      (el.form || el.closest('form,[role=form],dialog,[role=dialog]') || document.body) === form;
+  }
+  function apply(message) {
+    if (!scan || scan.id !== message.id || scan.url !== location.href || loginPage() || accountKey() !== scan.key) return { stale: true };
+    const edits = [];
+    const original = scan;
+    scan = null;
+    for (const { id, key, value } of message.assignments) {
+      const target = original.targets.get(id);
+      if (!target || !matches(target) || !compatible(target.type, key) || original.url !== location.href ||
+          accountKey() !== original.key || loginPage()) continue;
+      const { el, type } = target;
+      const before = valueOf(el);
+      if (clean(before) || !value || value.length > fields.find(f => f.key === key).max ||
+          (el.maxLength >= 0 && value.length > el.maxLength)) continue;
+      let next = value;
+      if (type === "select") {
+        const options = [...el.options].filter(o => !o.matches(":disabled") && o.value &&
+          (o.value === value || clean(o.text) === value));
+        if (options.length !== 1) continue;
+        next = options[0].value;
+      } else if (el instanceof HTMLInputElement) {
+        const probe = el.cloneNode(false);
+        probe.value = value;
+        if (probe.value !== value || !probe.validity.valid) continue;
+      }
+      setValue(el, type, next);
+      if (valueOf(el) === next) edits.push({ ...target, before, next });
+    }
+    undo = { id: original.id, url: original.url, edits, key: original.key };
+    return { filled: edits.length };
+  }
+  function revert(id) {
+    if (!undo || undo.id !== id || location.href !== undo.url || accountKey() !== undo.key || loginPage()) return { stale: true };
+    let restored = 0;
+    for (const edit of undo.edits) {
+      if (!matches(edit) || valueOf(edit.el) !== edit.next) continue;
+      setValue(edit.el, edit.type, edit.before);
+      restored++;
+    }
+    undo = null;
+    return { restored };
+  }
+  chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+    if (sender.url !== chrome.runtime.getURL("panel.html")) return;
+    if (msg.action === "portal-check") reply({ valid: !loginPage() && Boolean(msg.key) && accountKey() === msg.key });
+    if (msg.action === "portal-read") {
+      reading?.abort();
+      reading = new AbortController();
+      read(reading.signal, msg.key, loginPage).then(reply, () => reply({ stale: true }));
+      return true;
+    }
+    if (msg.action === "portal-stop") {
+      reading?.abort();
+      scan = undo = null;
+      reply({ ok: true });
+    }
+    if (msg.action === "scan") reply(inspect());
+    if (msg.action === "apply") reply(apply(msg));
+    if (msg.action === "undo") reply(revert(msg.id));
+  });
 })();

@@ -4,7 +4,7 @@ Research question: How can a unified university platform improve access to acade
 
 ## Data selection
 
-Define the population, unit of analysis and intended use before sampling. Start with course catalogues and approved learning materials. Include stable identifiers and source metadata; exclude unnecessary personal fields. When sampling, stratify by relevant departments, course levels and document types. Record the sample-size rationale, coverage, random seed and limitations. No dataset has been supplied to this repository, so no empirical findings are claimed.
+Define the population, unit of analysis and intended use before sampling. Start with course catalogues and approved learning materials. Include stable identifiers and source metadata; exclude unnecessary personal fields. When sampling, stratify by relevant departments, course levels and document types. Record the sample-size rationale, coverage, random seed and limitations. The original course-material study has no dataset in this repository. See the faculty study below for the separate OpenAlex sample.
 
 ## Benchmark design
 
@@ -49,3 +49,11 @@ Answer the user's university question using only authorized retrieved passages. 
 ## Current faculty/publication focus
 
 The faculty workflow supersedes the initial course-centric UI. Use the supplied faculty card as a demonstration of required field categories, not as a population dataset. The historical project note proposes comparing OpenAlex author-ID matching, rules, a single local-model prompt and analyst/reviewer agents on the same labeled employee-publication pairs. Confirm all dataset counts and labels against the actual files before analysis. Report F1, the paired-bootstrap interval for agent versus single-prompt performance, latency and calls per pair. Keep personnel names and gold labels outside public repositories and external AI services.
+
+### Synthetic pipeline fixture
+
+`research/generate-synthetic-benchmark.mjs` creates a reproducible fixture with 40 fully synthetic faculty records, 25 synthetic publication documents and 125 labeled candidate pairs. `research/benchmark-matching.mjs` compares one structured LLM decision with a two-call analyst/reviewer workflow using the same model and evidence. It reports accuracy, precision, recall, F1, latency, tokens, provider-reported API cost and a publication-clustered paired bootstrap interval. The fixture validates the evaluation pipeline only; its metrics cannot substantiate real-world performance. No model-backed benchmark results are claimed until a model endpoint is configured and the run report is saved.
+
+### Public publication sample
+
+The [OpenAlex collection and evaluation instructions](../research/README.md) describe the real-data path. One local collection produced 50 distinct author IDs and 25 publications with 125 candidate pairs. These metadata records support an authorship task. The four-stage document migration study still needs source files and reference field mappings, plus an evaluation of human corrections and error reports.

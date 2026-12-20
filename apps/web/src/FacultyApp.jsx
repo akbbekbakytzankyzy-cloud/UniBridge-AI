@@ -13,6 +13,33 @@ import { useI18n } from "./i18n.jsx";
 // Publication sources that came from an import (green in the list); "manual" is not.
 const IMPORTED_SOURCES = ["orcid", "openalex", "doi", "file", "du"];
 
+function downloadPublicationForForm(publication) {
+  const payload = {
+    format: "unibridge-publication-v1",
+    exportedAt: new Date().toISOString(),
+    publication: {
+      title: publication.title || "",
+      authors: publication.authors || "",
+      year: publication.year || "",
+      doi: publication.doi || "",
+      venue: publication.venue || "",
+      abstract: publication.abstract || "",
+      url: publication.source_url || (publication.doi ? `https://doi.org/${publication.doi}` : ""),
+    },
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    type: "application/json",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `unibridge-publication-${String(publication.year || "record")}.json`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function Field({ field, value, onChange, imported }) {
   const { t } = useI18n();
   const numeric = ["year", "number"].includes(field.type);
@@ -326,6 +353,9 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
               <p className="muted">
                 {t("Manual records are unverified. Adding a record does not confirm authorship.")}
               </p>
+              <p className="muted">
+                {t("Download an article as a JSON file, then choose Fill from UniBridgeAI on a supported DU, MyDU or LMS form. Review the matched fields; the form is never submitted for you.")}
+              </p>
               <ScholarlyDiscovery
                 initialOrcid={profile.details?.orcid || ""}
                 onAdded={async () => setPublications((await api("/faculty/publications")).publications)}
@@ -571,6 +601,13 @@ export default function FacultyWorkspace({ user, tab, onDirtyChange, visible = t
                         </a>
                       </p>
                     )}
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => downloadPublicationForForm(p)}
+                    >
+                      {t("Download for DU / MyDU / LMS")}
+                    </button>{" "}
                     <button
                       className="secondary"
                       disabled={busy}

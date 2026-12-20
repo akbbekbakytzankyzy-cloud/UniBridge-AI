@@ -1,28 +1,35 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { api } from "./api.js";
 import { Icon } from "./icons.jsx";
-import FacultyWorkspace from "./FacultyApp.jsx";
-import { TeacherToday } from "./TeachingTools.jsx";
-import Courses from "./Courses.jsx";
 import { CommandPalette, ThemeToggle } from "./ui.jsx";
-import { HelpPage } from "./Help.jsx";
 import { GuidedTour, TOUR_STEPS } from "./Tour.jsx";
-import { AutofillHistory } from "./AutofillHistory.jsx";
-import { DataAccessPage, NotificationsPanel, TaskListsPage } from "./Tasks.jsx";
-import { UpdatesBanner } from "./UpdatesBanner.jsx";
-import { AcademicUpdates } from "./AcademicUpdates.jsx";
-import UniversityAccounts from "./UniversityAccounts.jsx";
 import { LanguageSelect, useI18n } from "./i18n.jsx";
 import { AccountMenu } from "./AccountMenu.jsx";
-import {
-  AcademicRecords,
-  AIWorkspace,
-  EmptyState,
-  PageHeading,
-  ServiceRequests,
-  StudentProfile,
-  Timetable,
-} from "./PortalSections.jsx";
+import ConnectExtension from "./ConnectExtension.jsx";
+import { extensionDownload } from "./extension-download.js";
+
+const connectingBrowser = /^#ub-connect=[a-f0-9-]{36}$/.test(location.hash);
+
+const lazyNamed = (load, name) =>
+  lazy(() => load().then((module) => ({ default: module[name] })));
+const FacultyWorkspace = lazy(() => import("./FacultyApp.jsx"));
+const TeacherToday = lazyNamed(() => import("./TeachingTools.jsx"), "TeacherToday");
+const Courses = lazy(() => import("./Courses.jsx"));
+const HelpPage = lazyNamed(() => import("./Help.jsx"), "HelpPage");
+const AutofillHistory = lazyNamed(() => import("./AutofillHistory.jsx"), "AutofillHistory");
+const DataAccessPage = lazyNamed(() => import("./Tasks.jsx"), "DataAccessPage");
+const NotificationsPanel = lazyNamed(() => import("./Tasks.jsx"), "NotificationsPanel");
+const TaskListsPage = lazyNamed(() => import("./Tasks.jsx"), "TaskListsPage");
+const UpdatesBanner = lazyNamed(() => import("./UpdatesBanner.jsx"), "UpdatesBanner");
+const AcademicUpdates = lazyNamed(() => import("./AcademicUpdates.jsx"), "AcademicUpdates");
+const UniversityAccounts = lazy(() => import("./UniversityAccounts.jsx"));
+const loadPortalSection = (name) =>
+  lazyNamed(() => import("./PortalSections.jsx"), name);
+const AcademicRecords = loadPortalSection("AcademicRecords");
+const AIWorkspace = loadPortalSection("AIWorkspace");
+const ServiceRequests = loadPortalSection("ServiceRequests");
+const StudentProfile = loadPortalSection("StudentProfile");
+const Timetable = loadPortalSection("Timetable");
 const facultyPages = ["My profile", "Publications", "Department forms"];
 const externalLinks = [
   {
@@ -325,6 +332,7 @@ function Login({ onLogin }) {
           >
             {t("Official LMS")} <Icon name="external" size={13} />
           </a>
+          <a href={extensionDownload} download>{t("Chrome / Edge extension (ZIP)")}</a>
         </div>
       </section>
     </main>
@@ -412,9 +420,31 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
           </span>
         </div>
       </div>
-      {teacher && <TeacherToday navigate={navigate} />}
-      {teacher && <UpdatesBanner user={user} navigate={navigate} />}
-      <NotificationsPanel navigate={navigate} />
+      {teacher && (
+        <Suspense
+          fallback={
+            <section className="panel" aria-busy="true">
+              <p className="muted">{t("Loading schedule")}</p>
+            </section>
+          }
+        >
+          <TeacherToday navigate={navigate} />
+        </Suspense>
+      )}
+      {teacher && (
+        <Suspense fallback={null}>
+          <UpdatesBanner user={user} navigate={navigate} />
+        </Suspense>
+      )}
+      <Suspense
+        fallback={
+          <section className="panel notifications" aria-busy="true">
+            <p className="muted">{t("Loading…")}</p>
+          </section>
+        }
+      >
+        <NotificationsPanel navigate={navigate} />
+      </Suspense>
       <section className="welcome-banner">
         <div>
           <span className="banner-label">{t("UNIBRIDGEAI CAMPUS WORKSPACE")}</span>
@@ -479,7 +509,11 @@ function Dashboard({ user, summary, navigate, onAssistant }) {
               ))}
             </div>
           </section>
-          {teacher && <AcademicUpdates navigate={navigate} />}
+          {teacher && (
+            <Suspense fallback={null}>
+              <AcademicUpdates navigate={navigate} />
+            </Suspense>
+          )}
         </div>
         <div>
           <section className="ai-card">
@@ -557,18 +591,29 @@ function PlannedAcademicPage({ page }) {
   const d = details[page];
   return (
     <>
-      <PageHeading
-        eyebrow={t("ACADEMICS")}
-        title={t(d.title)}
-        description={t(d.description)}
-      />
-      <EmptyState icon={d.icon} title={t(d.empty)} description={t(d.text)} />
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">{t("ACADEMICS")}</p>
+          <h1>{t(d.title)}</h1>
+          <p>{t(d.description)}</p>
+        </div>
+      </div>
+      <section className="empty-state">
+        <div className="empty-icon"><Icon name={d.icon} size={30} /></div>
+        <h3>{t(d.empty)}</h3>
+        <p>{t(d.text)}</p>
+      </section>
     </>
   );
 }
 export default function PortalApp() {
   const { t } = useI18n();
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantVisited, setAssistantVisited] = useState(false);
+  const openAssistant = () => {
+    setAssistantVisited(true);
+    setAssistantOpen(true);
+  };
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && setAssistantOpen(false);
     window.addEventListener("keydown", onKey);
@@ -577,6 +622,7 @@ export default function PortalApp() {
   const [user, setUser] = useState(null),
     [loading, setLoading] = useState(true),
     [page, setPage] = useState(() =>
+      location.hash === "#data-access" ? "Data access" :
       new URLSearchParams(window.location.search).has("onedrive")
         ? "Link attachment"
         : "Dashboard",
@@ -604,6 +650,7 @@ export default function PortalApp() {
     [sessionNotice, setSessionNotice] = useState(""),
     [paletteOpen, setPaletteOpen] = useState(false),
     [tourOpen, setTourOpen] = useState(false),
+    [facultyVisited, setFacultyVisited] = useState(false),
     [taskListId, setTaskListId] = useState(null);
   const [remoteChange, setRemoteChange] = useState(false);
   useEffect(() => {
@@ -618,7 +665,7 @@ export default function PortalApp() {
       .finally(() => setLoading(false));
   }, []);
   useEffect(() => {
-    if (!user?.id) return;
+    if (!user?.id || connectingBrowser) return;
     try {
       if (localStorage.getItem(`ub-tour-seen:${user.id}`) !== "1") {
         localStorage.setItem(`ub-tour-seen:${user.id}`, "1");
@@ -681,6 +728,7 @@ export default function PortalApp() {
   }, []);
   const navigate = (name, listId) => {
     if (listId) setTaskListId(listId);
+    if (facultyPages.includes(name)) setFacultyVisited(true);
     setPage(name);
     setSearch("");
     setMenu(false);
@@ -772,6 +820,7 @@ export default function PortalApp() {
         />
       </>
     );
+  if (connectingBrowser) return <ConnectExtension user={user} />;
   const navToggleLabel = sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar";
   function toggleNav() {
     if (window.matchMedia("(max-width: 900px)").matches) {
@@ -862,6 +911,7 @@ export default function PortalApp() {
               setSigningOut(true);
               try {
                 await api("/auth/logout", {});
+                document.dispatchEvent(new Event("ub-logout"));
                 setUser(null);
                 setDirty(false);
                 setSummary(null);
@@ -993,12 +1043,19 @@ export default function PortalApp() {
               {error}
             </p>
           )}
+          <Suspense
+            fallback={
+              <p className="loading" role="status">
+                {t("Opening your campus workspace…")}
+              </p>
+            }
+          >
           {page === "Dashboard" && (
             <Dashboard
               user={user}
               summary={summary}
               navigate={navigate}
-              onAssistant={() => setAssistantOpen(true)}
+              onAssistant={openAssistant}
             />
           )}
           {page === "My courses" && (
@@ -1008,7 +1065,7 @@ export default function PortalApp() {
           {page === "Academic records" && <AcademicRecords user={user} navigate={navigate} />}
           {page === "Services & requests" && <ServiceRequests />}
           {page === "Link attachment" && <UniversityAccounts />}
-          {page === "Data access" && <DataAccessPage />}
+          {page === "Data access" && <DataAccessPage teacher={teacher} />}
           {page === "Autofill history" && teacher && <AutofillHistory />}
           {page === "Task lists" && (
             <TaskListsPage listId={taskListId} navigate={navigate} />
@@ -1022,18 +1079,27 @@ export default function PortalApp() {
             "Library",
             "Thesis & advising",
           ].includes(page) && <PlannedAcademicPage page={page} />}
-          {teacher ? (
+          {teacher && facultyVisited ? (
             <div hidden={!facultyPages.includes(page)}>
-              <FacultyWorkspace
-                user={user}
-                tab={facultyPages.includes(page) ? page : "My profile"}
-                visible={facultyPages.includes(page)}
-                onDirtyChange={setDirty}
-              />
+              <Suspense
+                fallback={
+                  <p className="loading" role="status">
+                    {t("Opening your campus workspace…")}
+                  </p>
+                }
+              >
+                <FacultyWorkspace
+                  user={user}
+                  tab={facultyPages.includes(page) ? page : "My profile"}
+                  visible={facultyPages.includes(page)}
+                  onDirtyChange={setDirty}
+                />
+              </Suspense>
             </div>
           ) : (
-            page === "My profile" && <StudentProfile user={user} />
+            !teacher && page === "My profile" && <StudentProfile user={user} />
           )}
+          </Suspense>
           <footer className="workspace-footer">
             <span>UniBridgeAI · {t("University platform")}</span>
             <span>{t("Independent platform · AI assistance")}</span>
@@ -1045,7 +1111,7 @@ export default function PortalApp() {
           type="button"
           className="assistant-fab"
           aria-controls="assistant-panel"
-          onClick={() => setAssistantOpen(true)}
+          onClick={openAssistant}
         >
           <img className="assistant-avatar-img" src="/brand/assistant-avatar.png" alt="" width="28" height="28" />
           <span>{t("Assistant")}</span>
@@ -1057,11 +1123,21 @@ export default function PortalApp() {
         aria-label={t("AI assistant")}
         hidden={!assistantOpen}
       >
-        <AIWorkspace
-          teacher={teacher}
-          page={page}
-          onClose={() => setAssistantOpen(false)}
-        />
+        {assistantVisited && (
+          <Suspense
+            fallback={
+              <p className="loading" role="status">
+                {t("Opening your campus workspace…")}
+              </p>
+            }
+          >
+            <AIWorkspace
+              teacher={teacher}
+              page={page}
+              onClose={() => setAssistantOpen(false)}
+            />
+          </Suspense>
+        )}
       </aside>
     </div>
   );
