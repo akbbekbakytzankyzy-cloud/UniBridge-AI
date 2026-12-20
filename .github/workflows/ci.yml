@@ -12,6 +12,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: node --test browser-extension/test/*.test.mjs
+      - run: npm run build:extension
   desktop:
     # Compiles the Tauri shell so Rust errors surface on every push, not at release time.
     runs-on: ubuntu-latest

@@ -1,4 +1,4 @@
-name: Desktop release
+name: UniBridge release
 # Push a tag such as v0.2.0 to build signed installers for Windows and macOS,
 # publish them on the Releases page and update latest.json, which installed
 # apps check on start-up to offer the update.
@@ -55,7 +55,28 @@ jobs:
           args: ${{ matrix.args }}
           tagName: ${{ env.TAG }}
           releaseName: "UniBridgeAI ${{ env.TAG }}"
-          releaseBody: "Download the installer for your system below. Installed apps offer this update automatically on start-up."
+          releaseBody: |
+            Download the installer for Windows or macOS. Installed desktop apps offer this update at startup.
+
+            For Chrome or Edge download UniBridgeAI-Form-Assistant.zip and extract it. Enable Developer mode on the Extensions page and load the unpacked folder. To update, replace the files in the same folder and click Reload. Sign in on DU, MyDU or LMS and select Current portal. The UniBridge library uses a separate sign-in.
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
+  extension:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node --test browser-extension/test/*.test.mjs
+      - run: npm run build:extension -- "$TAG"
+      - name: Attach the Chrome and Edge package to the desktop release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" dist/UniBridgeAI-Form-Assistant.zip --clobber
